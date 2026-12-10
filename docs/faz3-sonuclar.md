@@ -17,7 +17,7 @@
 | Kenar / köşe | tek | o kenar(lar) parmağı izler |
 | Üst şerit (60 px) | tek | taşıma |
 | İç | tek | write (Faz 4) |
-| Aynı kutunun içi veya üst şeridi, iki el 300 ms içinde | iki | zoom, sabit merkez |
+| Aynı kutu: ilk el içte (süresiz) ya da üst şeritte (300 ms), ikinci el içte veya şeritte | iki | zoom, sabit merkez |
 | Aynı kutunun iki kenarı | iki | iki bağımsız kenar çekme |
 
 ## Kamera denemesinde bulunan hata
@@ -32,6 +32,12 @@ Düzeltme: her el yalnızca kendi kenarını değiştiriyor, taşıma artımlı.
 - Kamera kaydı `hands-camera-2026-12-10T19-03-52-583Z.json`: açma, köşe, iki kenar birlikte, zoom, taşıma.
 - Toplam 51 test.
 
-## Açık nokta
+## Zoom kuralı değişikliği
 
-Kamera kaydında 19,3 ve 20,9 sn'de iki el kutuyu içeriden 1,6 sn arayla tuttu. 300 ms penceresinin dışında kaldığı için zoom olmadı, iki el de `write` oldu.
+Kamera kaydında 19,3 ve 20,9 sn'de iki el, kutuyu içeriden 1,6 sn arayla tuttu. Kullanıcı zoom denemişti ama 300 ms penceresi yüzünden zoom olmadı.
+Yeni kural: bir el içeriden tutuyorsa (write), ikinci el ne zaman gelirse gelsin zoom başlar. İki elle yazmak beklenen bir kullanım değil. Faz 4'te ilk elin yarım çizgisi silinecek.
+Taşıma için 300 ms penceresi kaldı, yoksa uzun taşımadan sonra kutu eski yerine zıplardı.
+
+Kayıt eski kuralla alındığı için 23 sn'den sonrası canlıda görülenden farklı oynuyor. Taşıma testi kaydı 27,8 sn'den, canlıdaki kutu durumuyla başlatıyor (`replay` içindeki `from` ve `boxes` seçenekleri).
+
+Ders: bir kural değişince eski kayıtların o kurala bağlı bölümleri bozulabilir. Kayıt testleri uzun zincirler yerine kısa bölümler halinde yazılmalı.

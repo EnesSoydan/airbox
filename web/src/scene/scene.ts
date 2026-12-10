@@ -8,7 +8,7 @@
 // | Kenar / köşe                      | tek | resize   |
 // | Üst şerit                         | tek | move     |
 // | İç                                | tek | write    | (Faz 4)
-// | Aynı kutunun içi/üst şeridi, iki el, 300 ms | iki | zoom |
+// | Aynı kutu: ilk el içte (süresiz) ya da üst şeritte (300 ms), ikinci el içte/şeritte | iki | zoom |
 // | Aynı kutunun iki kenarı           | iki | iki ayrı resize, birbirini ezmez |
 
 import type { SceneParams } from '../config';
@@ -75,17 +75,19 @@ export class Scene {
     }
 
     // İkinci el: aynı kutunun içini/üst şeridini tutan ilk elin eylemini zoom'a çevir.
-    // Kenar tutmaları zoom'a dönmez: iki el iki kenarı bağımsız çekebilsin.
-    const bodyGrab = (k: string) => k === 'move' || k === 'write' || k === 'inside';
+    // - İlk el içeriden tutuyorsa (write) süre sınırı yok: iki elle yazmak beklenen bir kullanım değil,
+    //   iki el kutunun içindeyse niyet zoom. Faz 4: write'ın yarım çizgisi silinir.
+    // - İlk el taşıyorsa 300 ms: daha geç dönüşüm, taşınan kutuyu eski yerine zıplatırdı.
+    // - Kenar tutmaları zoom'a dönmez: iki el iki kenarı bağımsız çekebilsin.
+    const bodyGrab = (k: string) => k === 'move' || k === 'inside';
     if (
       hit &&
       bodyGrab(hit.region.kind) &&
-      (mate?.kind === 'move' || mate?.kind === 'write') &&
-      mate.boxId === hit.box.id &&
-      e.t - mate.t <= this.p.twoHandWindowSec
+      (mate?.kind === 'write' || (mate?.kind === 'move' && e.t - mate.t <= this.p.twoHandWindowSec)) &&
+      mate.boxId === hit.box.id
     ) {
       const box = hit.box;
-      box.rect = { ...mate.startRect }; // ilk elin bu arada yaptığı değişikliği geri al
+      if (mate.kind === 'move') box.rect = { ...mate.startRect }; // taşımayı geri al
       const mateAt = this.at[other(e.hand)]!;
       const zoom: Grab = {
         kind: 'zoom',

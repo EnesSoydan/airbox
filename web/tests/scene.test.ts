@@ -97,13 +97,14 @@ describe('Sahne, kamera kaydı (hands-camera-2026-12-10T19-03-52-583Z)', () => {
     }
   });
 
-  it('19,3-23,3 sn: iki el 1,6 sn arayla içeriden tutunca zoom olmaz, ikisi de write', () => {
-    expect(at(21).grabs).toEqual({ left: 'write', right: 'write' });
-    expect(at(23.4).rect).toEqual(at(19.2).rect);
+  it('19,3-23,3 sn: ikinci el 1,6 sn sonra içeriden tutunca da zoom (kullanıcı zoom denedi)', () => {
+    expect(at(20).grabs).toEqual({ right: 'write' });
+    expect(at(21).grabs).toEqual({ left: 'zoom', right: 'zoom' });
   });
 
-  it('24,3-27,7 sn ve 32,7-34,5 sn: zoom merkezi sabit tutar', () => {
+  it('üç zoom da merkezi sabit tutar', () => {
     for (const [t0, t1] of [
+      [19.2, 23.4],
       [24.2, 27.8],
       [32.6, 34.6],
     ]) {
@@ -115,12 +116,25 @@ describe('Sahne, kamera kaydı (hands-camera-2026-12-10T19-03-52-583Z)', () => {
   });
 
   it('28,5-31,4 sn: üst şeritten taşıma boyutu değiştirmez', () => {
-    expect(at(30).grabs.right).toBe('move');
-    const a = at(28.4).rect!;
-    const b = at(31.5).rect!;
-    expect(b.w).toBeCloseTo(a.w, 5);
-    expect(b.h).toBeCloseTo(a.h, 5);
-    expect(Math.hypot(b.x - a.x, b.y - a.y)).toBeGreaterThan(20);
+    // Kayıt eski kuralla alındı: o zaman 19-23 sn zoom olmamıştı ve kutu daha küçüktü. Yeni kuralda
+    // kutu büyüdüğü için el şeride değil içe denk geliyor. Bu bölüm canlıdaki kutudan oynatılıyor.
+    const live = { x: 361, y: 288, w: 386, h: 119 };
+    const kinds: string[] = [];
+    let before: Snap['rect'] = null;
+    let after: Snap['rect'] = null;
+    replay(
+      loadRecording('hands-camera-2026-12-10T19-03-52-583Z.json'),
+      ({ t, scene }) => {
+        if (scene.grabs.right) kinds.push(scene.grabs.right.kind);
+        if (Math.abs(t - 28.4) < 0.04) before = { ...scene.boxes[0].rect };
+        if (Math.abs(t - 31.5) < 0.04) after = { ...scene.boxes[0].rect };
+      },
+      { from: 27.8, boxes: [live] },
+    );
+    expect(kinds).toContain('move');
+    expect(after!.w).toBeCloseTo(before!.w, 5);
+    expect(after!.h).toBeCloseTo(before!.h, 5);
+    expect(Math.hypot(after!.x - before!.x, after!.y - before!.y)).toBeGreaterThan(20);
   });
 });
 
@@ -212,6 +226,23 @@ describe('Sahne, tek elli eylemler', () => {
     s.apply([ev('pinchMove', 'left', 400, 260, 1.6)]); // 20 aşağı taşı
     s.apply([ev('pinchMove', 'right', 705, 320, 1.6)]); // sağ kenar 100 sağa
     expect(s.boxes[0].rect).toEqual({ x: 200, y: 220, w: 500, h: 200 });
+  });
+
+  it('içeriden tutan elin yanına ikinci el geç gelse de zoom olur', () => {
+    const s = withBox();
+    s.apply([ev('pinchStart', 'left', 300, 330, 1), ev('pinchStart', 'right', 500, 330, 3)]);
+    expect(s.grabs.left?.kind).toBe('zoom');
+    s.apply([ev('pinchMove', 'right', 700, 330, 3.2)]); // mesafe 200 → 400: 2 kat
+    expect(s.boxes[0].rect).toEqual({ x: 0, y: 100, w: 800, h: 400 });
+  });
+
+  it('taşıyan elin yanına ikinci el geç gelirse zoom olmaz, kutu geri zıplamaz', () => {
+    const s = withBox();
+    s.apply([ev('pinchStart', 'left', 400, 240, 1), ev('pinchMove', 'left', 450, 240, 1.5)]);
+    s.apply([ev('pinchStart', 'right', 500, 330, 2)]);
+    expect(s.grabs.left?.kind).toBe('move');
+    expect(s.grabs.right?.kind).toBe('write');
+    expect(s.boxes[0].rect.x).toBe(250);
   });
 
   it('el kaybolunca (pinchEnd) eylem biter, kutu yerinde kalır', () => {

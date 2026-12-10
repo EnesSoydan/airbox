@@ -57,7 +57,10 @@ export const config = {
     edgeGrabPx: 40,
     /** Üst kenardan itibaren bu derinliğe kadar tutmak taşıma demek. */
     moveStripPx: 60,
-    /** İki elin aynı işe (yeni kutu, zoom) ait sayılması için tutmalar arası en uzun süre. */
+    /**
+     * İki elin aynı işe ait sayılması için tutmalar arası en uzun süre: yeni kutu ve taşımadan zoom'a geçiş.
+     * İçeriden tutan elin zoom'a dönmesinde süre sınırı yok.
+     */
     twoHandWindowSec: 0.3,
     /** Yeni kutu için iki tutma noktası arasındaki en uzun mesafe. Videoda 30-75 px. */
     newBoxMaxStartPx: 120,
