@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <title>airbox · El takibi</title>
+    <link rel="stylesheet" href="/src/style.css" />
+    <style>
+      .stage { position: relative; width: 960px; }
+      .stage video, .stage canvas { width: 100%; display: block; border-radius: 6px; }
+      .stage video { transform: scaleX(-1); }
+      .stage canvas { position: absolute; inset: 0; background: transparent; border: 0; pointer-events: none; }
+    </style>
+  </head>
+  <body>
+    <h1>El takibi</h1>
+    <div class="row">
+      <button id="cam">Kamera</button>
+      <label>Video <input id="videoUrl" value="/samples/WIN_20261210_01_12_34_Pro.mp4" size="42" /></label>
+      <button id="file">Videoyu kare kare işle</button>
+      <label><input type="checkbox" id="nums" /> nokta numaraları</label>
+      <button id="save" disabled>Kaydı fixtures'a yaz</button>
+    </div>
+    <div class="row">
+      <span>Durum: <b id="status">model yükleniyor…</b></span>
+      <span>Kamera FPS: <b id="camFps">–</b></span>
+      <span>İşlenen FPS: <b id="fps">–</b></span>
+      <span>Model: <b id="ms">–</b></span>
+      <span>Eller: <b id="count">–</b></span>
+      <span>Süre: <b id="time">–</b></span>
+    </div>
+    <div class="stage">
+      <video id="video" playsinline muted></video>
+      <canvas id="overlay"></canvas>
+    </div>
+    <script type="module" src="/src/debug/hands.ts"></script>
+  </body>
+</html>

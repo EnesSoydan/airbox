@@ -1,15 +1,83 @@
-import { resolve } from 'node:path';
-import { defineConfig } from 'vite';
+/// <reference types="vitest/config" />
+import { cpSync, createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { basename, resolve } from 'node:path';
+import { defineConfig, type Plugin } from 'vite';
 
-// Birden çok sayfa: ana sayfa, FPS ölçümü, fareyle çizim.
+const samplesDir = resolve(__dirname, '..', 'samples');
+const fixturesDir = resolve(__dirname, 'tests', 'fixtures');
+
+/**
+ * Yalnızca geliştirme sunucusu için yardımcılar:
+ * - MediaPipe wasm dosyalarını public/mediapipe/wasm altına kopyalar.
+ * - GET /samples/<dosya>: git'e girmeyen test videolarını sunar.
+ * - POST /__fixture?name=<dosya>.json: el kaydını tests/fixtures altına yazar.
+ */
+function airboxDev(): Plugin {
+  return {
+    name: 'airbox-dev',
+    buildStart() {
+      const dst = resolve(__dirname, 'public', 'mediapipe', 'wasm');
+      if (!existsSync(dst)) {
+        cpSync(resolve(__dirname, 'node_modules', '@mediapipe', 'tasks-vision', 'wasm'), dst, { recursive: true });
+      }
+    },
+    configureServer(server) {
+      server.middlewares.use('/samples/', (req, res, next) => {
+        // basename: "../" ile klasör dışına çıkılmasın.
+        const file = resolve(samplesDir, basename(decodeURIComponent((req.url ?? '').split('?')[0])));
+        if (!existsSync(file)) return next();
+        // Range desteği şart: tarayıcı videoda ileri atlamak (seek) için parça parça ister.
+        const size = statSync(file).size;
+        res.setHeader('Content-Type', 'video/mp4');
+        res.setHeader('Accept-Ranges', 'bytes');
+        const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range ?? '');
+        if (!m) {
+          res.setHeader('Content-Length', size);
+          return createReadStream(file).pipe(res);
+        }
+        const start = m[1] ? Number(m[1]) : size - Number(m[2]);
+        const end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+        res.statusCode = 206;
+        res.setHeader('Content-Range', `bytes ${start}-${end}/${size}`);
+        res.setHeader('Content-Length', end - start + 1);
+        createReadStream(file, { start, end }).pipe(res);
+      });
+
+      server.middlewares.use('/__fixture', (req, res) => {
+        if (req.method !== 'POST') {
+          res.statusCode = 405;
+          return res.end();
+        }
+        const name = new URL(req.url ?? '', 'http://x').searchParams.get('name') ?? '';
+        if (!/^[\w.-]+\.json$/.test(name)) {
+          res.statusCode = 400;
+          return res.end('geçersiz ad');
+        }
+        let body = '';
+        req.on('data', (c) => (body += c));
+        req.on('end', () => {
+          mkdirSync(fixturesDir, { recursive: true });
+          writeFileSync(resolve(fixturesDir, name), body);
+          res.end(`tests/fixtures/${name}`);
+        });
+      });
+    },
+  };
+}
+
 export default defineConfig({
+  plugins: [airboxDev()],
   build: {
     rollupOptions: {
       input: {
         main: resolve(__dirname, 'index.html'),
         fps: resolve(__dirname, 'fps.html'),
         draw: resolve(__dirname, 'draw.html'),
+        hands: resolve(__dirname, 'hands.html'),
       },
     },
+  },
+  test: {
+    include: ['tests/**/*.test.ts'],
   },
 });

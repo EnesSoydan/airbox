@@ -2,6 +2,28 @@
 
 export type Point = { x: number; y: number };
 
+export type Handedness = 'left' | 'right';
+
+/**
+ * Bir karede bir elin 21 noktası.
+ * Noktalar piksel cinsinden ve aynalanmış (ekranda görünen) uzaydadır:
+ * sağ elini sağa götürünce x büyür. hand: kullanıcının gerçek eli.
+ * t: saniye.
+ */
+export type HandFrame = { t: number; hand: Handedness; score: number; points: Point[] };
+
+/** Bir karede görülen bütün eller. */
+export type FrameRecord = { t: number; hands: HandFrame[] };
+
+/** tests/fixtures altındaki el kaydı. */
+export type HandRecording = {
+  source: string;
+  width: number;
+  height: number;
+  mirrored: true;
+  frames: FrameRecord[];
+};
+
 /** Kalemin indiği andan kalktığı ana kadarki noktalar. t: milisaniye. */
 export type Stroke = { points: { x: number; y: number; t: number }[] };
 
