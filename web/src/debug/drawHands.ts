@@ -14,6 +14,17 @@ export const HAND_CONNECTIONS: [number, number][] = [
 const COLORS = { left: '#1e88e5', right: '#e53935' } as const;
 const TIPS = new Set([4, 8, 12, 16, 20]);
 
+/** Tutma noktası: tutarken dolu daire, gezinirken boş halka. */
+export function drawPinchPoint(ctx: CanvasRenderingContext2D, at: { x: number; y: number }, pinching: boolean) {
+  ctx.beginPath();
+  ctx.arc(at.x, at.y, pinching ? 14 : 10, 0, Math.PI * 2);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#2e7d32';
+  ctx.fillStyle = 'rgba(46, 125, 50, 0.6)';
+  if (pinching) ctx.fill();
+  ctx.stroke();
+}
+
 export function drawHands(ctx: CanvasRenderingContext2D, hands: HandFrame[], showNumbers: boolean) {
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   for (const h of hands) {

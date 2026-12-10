@@ -24,6 +24,14 @@ export type HandRecording = {
   frames: FrameRecord[];
 };
 
+/** Durum makinesinin çıktısı. at: iki parmak ucunun ortası, 1€ ile yumuşatılmış. t: saniye. */
+export type GestureEvent = {
+  type: 'pinchStart' | 'pinchMove' | 'pinchEnd';
+  hand: Handedness;
+  at: Point;
+  t: number;
+};
+
 /** Kalemin indiği andan kalktığı ana kadarki noktalar. t: milisaniye. */
 export type Stroke = { points: { x: number; y: number; t: number }[] };
 

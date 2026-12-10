@@ -5,7 +5,14 @@
     <title>airbox · El takibi</title>
     <link rel="stylesheet" href="/src/style.css" />
     <style>
-      .stage { position: relative; width: 960px; }
+      .layout { display: flex; gap: 16px; align-items: flex-start; }
+      .side { width: 460px; }
+      .side h3 { margin: 12px 0 4px; font-size: 15px; }
+      .side .row { margin: 2px 0; font-size: 13px; }
+      .side input[type=range] { width: 200px; }
+      .chart { display: block; margin-bottom: 6px; cursor: default; }
+      .legend { font-size: 12px; display: flex; gap: 12px; }
+      .stage { position: relative; width: 860px; flex-shrink: 0; }
       .stage video, .stage canvas { width: 100%; display: block; border-radius: 6px; }
       .stage video { transform: scaleX(-1); }
       .stage canvas { position: absolute; inset: 0; background: transparent; border: 0; pointer-events: none; }
@@ -28,9 +35,20 @@
       <span>Eller: <b id="count">–</b></span>
       <span>Süre: <b id="time">–</b></span>
     </div>
-    <div class="stage">
-      <video id="video" playsinline muted></video>
-      <canvas id="overlay"></canvas>
+    <div class="layout">
+      <div class="stage">
+        <video id="video" playsinline muted></video>
+        <canvas id="overlay"></canvas>
+      </div>
+      <div class="side">
+        <canvas id="chartLeft" class="chart" width="460" height="150"></canvas>
+        <canvas id="chartRight" class="chart" width="460" height="150"></canvas>
+        <div class="legend"><span style="color:#1e88e5">━ pinch oranı</span> <span style="color:#f57c00">━ parmak açıklığı</span> <span style="color:#2e7d32">▮ tutuyor</span></div>
+        <h3>Eşikler <button id="copyParams">Değerleri kopyala</button></h3>
+        <div id="knobs"></div>
+        <h3>Olaylar</h3>
+        <pre id="events"></pre>
+      </div>
     </div>
     <script type="module" src="/src/debug/hands.ts"></script>
   </body>
