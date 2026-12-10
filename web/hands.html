@@ -15,6 +15,20 @@
       .stage { position: relative; width: 860px; flex-shrink: 0; }
       .stage video, .stage canvas { width: 100%; display: block; border-radius: 6px; }
       .stage video { transform: scaleX(-1); }
+      #boxes { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+      .box { position: absolute; box-sizing: border-box; border: 3px solid rgba(255,255,255,0.9);
+             background: rgba(255,255,255,0.12); border-radius: 4px; box-shadow: 0 0 0 1px rgba(0,0,0,0.3); }
+      .box .strip { position: absolute; left: 0; right: 0; top: 0; background: rgba(255,255,255,0.10);
+                    border-bottom: 1px dashed rgba(255,255,255,0.5); }
+      .box .strip.near { background: rgba(255,214,0,0.30); }
+      .box .strip.on { background: rgba(255,214,0,0.60); }
+      .box.near-left { border-left: 8px solid #ffd600; } .box.on-left { border-left: 8px solid #ff6d00; }
+      .box.near-right { border-right: 8px solid #ffd600; } .box.on-right { border-right: 8px solid #ff6d00; }
+      .box.near-top { border-top: 8px solid #ffd600; } .box.on-top { border-top: 8px solid #ff6d00; }
+      .box.near-bottom { border-bottom: 8px solid #ffd600; } .box.on-bottom { border-bottom: 8px solid #ff6d00; }
+      .box.near-inside { background: rgba(255,255,255,0.22); }
+      .box.on-inside { background: rgba(46,125,50,0.25); }
+      .box.zoom { background: rgba(30,136,229,0.25); }
       .stage canvas { position: absolute; inset: 0; background: transparent; border: 0; pointer-events: none; }
     </style>
   </head>
@@ -25,6 +39,7 @@
       <label>Video <input id="videoUrl" value="/samples/WIN_20261210_01_12_34_Pro.mp4" size="42" /></label>
       <button id="file">Videoyu kare kare işle</button>
       <label><input type="checkbox" id="nums" /> nokta numaraları</label>
+      <button id="rec" disabled>Kaydı başlat</button>
       <button id="save" disabled>Kaydı fixtures'a yaz</button>
     </div>
     <div class="row">
@@ -38,6 +53,7 @@
     <div class="layout">
       <div class="stage">
         <video id="video" playsinline muted></video>
+        <div id="boxes"></div>
         <canvas id="overlay"></canvas>
       </div>
       <div class="side">

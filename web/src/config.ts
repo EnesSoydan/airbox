@@ -51,7 +51,26 @@ export const config = {
     /** Hız tahmini için kesim frekansı (Hz). */
     dCutoff: 1,
   },
+  /** Faz 3: kutular. Uzunluklar video pikseli (1280×720), süreler saniye. */
+  scene: {
+    /** Kenar ve köşenin toplam tutma kalınlığı; kenar çizgisinin iki yanına yarısı. */
+    edgeGrabPx: 40,
+    /** Üst kenardan itibaren bu derinliğe kadar tutmak taşıma demek. */
+    moveStripPx: 60,
+    /** İki elin aynı işe (yeni kutu, zoom) ait sayılması için tutmalar arası en uzun süre. */
+    twoHandWindowSec: 0.3,
+    /** Yeni kutu için iki tutma noktası arasındaki en uzun mesafe. Videoda 30-75 px. */
+    newBoxMaxStartPx: 120,
+    /** Yeni kutu açılırken eller arası dikey fark bundan küçükse kutu tek satır olur. */
+    lineSnapPx: 80,
+    /** Tek satırlık kutunun yüksekliği. */
+    lineHeightPx: 120,
+    /** Kutunun en küçük boyutu; yeni kutu bundan küçük bırakılırsa silinir. */
+    minWidthPx: 80,
+    minHeightPx: 60,
+  },
 } as const;
 
+export type SceneParams = { -readonly [K in keyof typeof config.scene]: number };
 export type PinchParams = { -readonly [K in keyof typeof config.pinch]: number };
 export type OneEuroParams = { -readonly [K in keyof typeof config.oneEuro]: number };

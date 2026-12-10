@@ -5,6 +5,8 @@ import { computeFpsStats } from '../capture/fpsStats';
 import { runVideoFile, startCamera } from '../capture/source';
 import { config, type OneEuroParams, type PinchParams } from '../config';
 import { HandGestures } from '../gestures/hands';
+import { Scene } from '../scene/scene';
+import { renderBoxes } from './renderBoxes';
 import { HandTracker } from '../tracking/handTracker';
 import type { FrameRecord, GestureEvent, HandRecording } from '../types';
 import { drawHands, drawPinchPoint } from './drawHands';
@@ -16,11 +18,17 @@ const canvas = $<HTMLCanvasElement>('overlay');
 const ctx = canvas.getContext('2d')!;
 const status = (s: string) => ($('status').textContent = s);
 
-/** Canlı kamera kaydında tutulan en uzun süre (saniye); bellek şişmesin. */
-const MAX_CAMERA_SEC = 60;
+/** Kamera kaydının en uzun süresi (saniye); bellek şişmesin. Dolunca kayıt durur, baştan kırpılmaz. */
+const MAX_CAMERA_SEC = 180;
 
 let tracker: HandTracker;
 let stopCamera: (() => void) | null = null;
+/**
+ * Kamerada kayıt yalnızca "Kaydı başlat" ile başlar ve o anda sahne sıfırlanır.
+ * Böylece kayıt boş sahneden tekrar oynatıldığında canlıda görülenle aynı sonucu verir.
+ */
+let recording = false;
+let recordStart = 0;
 let frames: FrameRecord[] = [];
 let source = '';
 const times: number[] = [];
@@ -31,6 +39,7 @@ const modelMs: number[] = [];
 const pinchParams: PinchParams = { ...config.pinch };
 const euroParams: OneEuroParams = { ...config.oneEuro };
 let gestures = new HandGestures(pinchParams, euroParams);
+let scene = new Scene({ ...config.scene });
 const charts = {
   left: new SignalChart($<HTMLCanvasElement>('chartLeft'), 'SOL'),
   right: new SignalChart($<HTMLCanvasElement>('chartRight'), 'SAĞ'),
@@ -67,16 +76,25 @@ function onFrame(v: HTMLVideoElement, t: number) {
     canvas.height = v.videoHeight;
   }
   drawHands(ctx, hands, $<HTMLInputElement>('nums').checked);
-  frames.push({ t, hands });
+  if (!stopCamera) frames.push({ t, hands }); // video: her kare
+  else if (recording) {
+    if (frames.length === 0) recordStart = t;
+    frames.push({ t, hands });
+    $('rec').textContent = `Kaydı durdur (${(t - recordStart).toFixed(0)} sn)`;
+    if (t - recordStart > MAX_CAMERA_SEC) stopRecording('süre doldu');
+  }
 
-  logEvents(gestures.update({ t, hands }));
+  const events = gestures.update({ t, hands });
+  logEvents(events);
+  scene.apply(events);
+  const hovers = [];
   for (const m of [gestures.left, gestures.right]) {
     if (m.last.at) drawPinchPoint(ctx, m.last.at, m.state === 'pinching');
+    hovers.push(m.state === 'hover' ? m.last.at : null);
     charts[m.hand].push(m.last);
     charts[m.hand].draw(pinchParams);
   }
-  if (stopCamera) while (frames.length && frames[0].t < t - MAX_CAMERA_SEC) frames.shift();
-
+  renderBoxes($('boxes'), scene, hovers, v.videoWidth, v.videoHeight, config.scene.moveStripPx);
   times.push(t);
   while (times.length > 120) times.shift();
   const s = computeFpsStats(times, config.fps.windowSec, config.fps.dropFactor);
@@ -98,11 +116,22 @@ async function resetFor(name: string) {
   camTimes.length = 0;
   modelMs.length = 0;
   gestures = new HandGestures(pinchParams, euroParams);
+  scene = new Scene({ ...config.scene });
+  $('boxes').replaceChildren();
   charts.left.clear();
   charts.right.clear();
   eventLog.length = 0;
   source = name;
+  recording = false;
+  $('rec').textContent = 'Kaydı başlat';
+  $<HTMLButtonElement>('rec').disabled = true;
   $<HTMLButtonElement>('save').disabled = true;
+}
+
+function stopRecording(why: string) {
+  recording = false;
+  $('rec').textContent = 'Kaydı başlat';
+  status(`kayıt durdu (${why}): ${frames.length} kare`);
 }
 
 $('cam').addEventListener('click', async () => {
@@ -110,6 +139,18 @@ $('cam').addEventListener('click', async () => {
   status('kamera');
   stopCamera = await startCamera(video, onFrame);
   video.requestVideoFrameCallback(countCameraFrames);
+  $<HTMLButtonElement>('rec').disabled = false;
+});
+
+$('rec').addEventListener('click', () => {
+  if (recording) return stopRecording('elle');
+  // Sahneyi ve durum makinelerini sıfırla: kayıt boş sahneden başlasın.
+  gestures = new HandGestures(pinchParams, euroParams);
+  scene = new Scene({ ...config.scene });
+  frames = [];
+  recording = true;
+  status('kaydediliyor (sahne sıfırlandı)');
+  $('rec').textContent = 'Kaydı durdur (0 sn)';
   $<HTMLButtonElement>('save').disabled = false;
 });
 
@@ -123,6 +164,7 @@ $('file').addEventListener('click', async () => {
 });
 
 $('save').addEventListener('click', async () => {
+  if (recording) stopRecording('kaydedildi');
   const rec: HandRecording = {
     source,
     width: video.videoWidth,
