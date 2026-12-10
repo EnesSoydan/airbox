@@ -26,4 +26,5 @@ Test: `web/tests/tracking.test.ts`.
 
 - Chrome'da darboğaz kamera (15 FPS, Faz 0'daki pozlama sorunu). Model süresi, 66 ms'lik kare aralığının çok altında.
 - Brave'de model 9 kat yavaş. GPU delegate açılıyor ama muhtemelen yazılımsal WebGL ile çalışıyor (donanım hızlandırma kapalı ya da Shields kısıtlaması). Model ana thread'i 190 ms bloklayınca kamera kareleri de görünmüyor, bu yüzden kamera FPS'i de düşüyor.
-- **Karar:** geliştirme ve test Chrome'da yapılacak.
+- **Çözüm:** Brave'de `brave://settings/system` sayfasındaki "Kullanılabilir olduğunda grafik hızlandırmayı kullan" kapalıydı. Açılınca Brave de 15 FPS veriyor. Kamera ve model arasında kayıp yok.
+- **Ders:** model süresi kare aralığına yaklaşırsa kamera FPS'i de düşer, çünkü model ana thread'i bloklar. Debug panelindeki model süresi bu yüzden her zaman görünür kalacak.
