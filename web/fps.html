@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <title>airbox · FPS ölçümü</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <h1>Kamera FPS ölçümü</h1>
+    <div class="row">
+      <label>Çözünürlük
+        <select id="res">
+          <option value="640x480">640×480</option>
+          <option value="1280x720" selected>1280×720</option>
+          <option value="1920x1080">1920×1080</option>
+        </select>
+      </label>
+      <label>İstenen FPS
+        <select id="fpsReq">
+          <option value="30" selected>30</option>
+          <option value="60">60</option>
+        </select>
+      </label>
+      <button id="start">Kamerayı başlat</button>
+    </div>
+
+    <div class="grid">
+      <video id="video" autoplay muted playsinline></video>
+      <div>
+        <div class="big"><span id="fps">–</span> FPS</div>
+        <table>
+          <tr><td>Ortalama aralık</td><td id="mean">–</td></tr>
+          <tr><td>p95 aralık</td><td id="p95">–</td></tr>
+          <tr><td>En kötü aralık</td><td id="max">–</td></tr>
+          <tr><td>Düşen kare (pencerede)</td><td id="drops">–</td></tr>
+          <tr><td>Gerçek çözünürlük</td><td id="realRes">–</td></tr>
+        </table>
+
+        <h3>Pozlama</h3>
+        <div id="exposure">Kamera başlayınca, destekleniyorsa burada görünür.</div>
+
+        <h3>Ölçüm kaydı</h3>
+        <div class="row">
+          <input id="label" placeholder="ör. loş, oda lambası, masa lambası" size="28" />
+          <button id="save">Kaydet</button>
+          <button id="copy">Markdown kopyala</button>
+        </div>
+        <table id="log">
+          <tr><th>Koşul</th><th>Çözünürlük</th><th>FPS</th><th>Ort. ms</th><th>En kötü ms</th><th>Pozlama</th></tr>
+        </table>
+      </div>
+    </div>
+
+    <h3>Kameranın bildirdiği ayarlar</h3>
+    <div class="row" style="align-items: start">
+      <pre id="settings">getSettings()</pre>
+      <pre id="caps">getCapabilities()</pre>
+    </div>
+    <script type="module" src="/src/capture/fps.ts"></script>
+  </body>
+</html>

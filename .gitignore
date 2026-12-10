@@ -1,0 +1,9 @@
+samples/
+node_modules/
+dist/
+.venv/
+__pycache__/
+
+# İndirilen model ve kopyalanan MediaPipe wasm dosyaları
+web/public/models/
+web/public/mediapipe/

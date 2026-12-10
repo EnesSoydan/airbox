@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <title>airbox · Fareyle yazı kaydı</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <h1>Fareyle yazı kaydı</h1>
+    <p>Kelimeyi fareyle büyük ve okunaklı yaz, sonra JSON'u indir. Dosyayı <code>samples/ink/</code> içine koy.</p>
+    <div class="row">
+      <label>Beklenen kelime <input id="word" value="merhaba" size="14" /></label>
+      <button id="undo">Geri al</button>
+      <button id="clear">Temizle</button>
+      <button id="save">JSON indir</button>
+      <span id="info"></span>
+    </div>
+    <canvas id="pad" width="1000" height="320"></canvas>
+    <script type="module" src="/src/ink/draw.ts"></script>
+  </body>
+</html>

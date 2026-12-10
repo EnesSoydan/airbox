@@ -1,0 +1,18 @@
+body {
+  font-family: system-ui, sans-serif;
+  margin: 24px;
+  color: #1a1a1a;
+  background: #fafafa;
+}
+h1 { font-size: 20px; }
+.row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+.grid { display: grid; grid-template-columns: auto auto; gap: 16px; align-items: start; }
+video { width: 640px; background: #000; border-radius: 6px; transform: scaleX(-1); }
+table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+td, th { border: 1px solid #ccc; padding: 4px 8px; text-align: left; }
+.big { font-size: 40px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ok { color: #1a7f37; }
+.bad { color: #c62828; }
+pre { background: #eee; padding: 8px; font-size: 12px; max-width: 520px; overflow: auto; }
+canvas { background: #fff; border: 1px solid #bbb; border-radius: 6px; touch-action: none; cursor: crosshair; }
+button { padding: 4px 10px; }
