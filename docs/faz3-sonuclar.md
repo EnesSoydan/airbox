@@ -70,4 +70,6 @@ Videoda kadraj 4,42 sn'de başlıyor ve kutu 320×120'den 423×144'e oturuyor. E
 
 Kural eki: bir el bir kenarı tutarken ikinci el 300 ms içinde aynı kutunun içini ya da üst şeridini tutarsa zoom başlar ve kenar çekmesi geri alınır. Neden: kutu küçülünce üst şerit daralıyor. Videoda 5,93 sn'de sağ el şeridi hedefledi ama üst kenar bandına düştü.
 
-Toplam 69 test.
+Kamera kaydı `hands-camera-2026-12-11T21-18-49-776Z.json`: boş sahnede L 2,87 sn'de kutu açıyor (176×122), eller açıldıkça 737×309'a büyüyor, 7,99'da bitiyor. Sonraki zoom ve taşımada L hiç başlamıyor.
+
+Toplam 72 test.

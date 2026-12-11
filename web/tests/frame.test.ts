@@ -4,6 +4,7 @@ import { FrameMachine } from '../src/gestures/frameMachine';
 import { isLPose, lCorner, poseSignals } from '../src/signals/pose';
 import type { FrameEvent, HandRecording } from '../src/types';
 import { handAt, loadRecording } from './fixture';
+import { replay } from './replay';
 
 const video = loadRecording();
 const camera = loadRecording('hands-camera-2026-12-10T19-03-52-583Z.json');
@@ -99,5 +100,48 @@ describe('Kadraj makinesi, kurulmuş durumlar', () => {
     expect(m.state).toBe('framing');
     m.update({ t: (t += step), hands: [R] });
     expect(m.update({ t: (t += step), hands: [R] })[0].type).toBe('frameEnd');
+  });
+});
+
+describe('L kadrajı, kamera kaydı (hands-camera-2026-12-11T21-18-49-776Z)', () => {
+  // Kayıt boş sahneden alındı. Sırayla: L ile kutu aç ve elleri aç (2,3-8,0 sn), zoom (9,1-10,6), taşı (12,8-18,2).
+  const rec = loadRecording('hands-camera-2026-12-11T21-18-49-776Z.json');
+  type Snap = { t: number; n: number; rect: { x: number; y: number; w: number; h: number } | null; framed: boolean; kinds: string[] };
+  const snaps: Snap[] = [];
+  const evs: FrameEvent[] = [];
+  const scene = replay(rec, ({ t, frameEvents, scene }) => {
+    evs.push(...frameEvents);
+    snaps.push({
+      t,
+      n: scene.boxes.length,
+      rect: scene.boxes[0] ? { ...scene.boxes[0].rect } : null,
+      framed: scene.framedBoxId !== null,
+      kinds: Object.values(scene.grabs).map((g) => g!.kind),
+    });
+  });
+  const at = (t: number) => snaps.reduce((a, b) => (Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a));
+
+  it('kutu yokken L kadrajı ~2,9 sn\'de yeni kutu açar', () => {
+    expect(at(2.7).n).toBe(0);
+    const start = evs.find((e) => e.type === 'frameStart')!;
+    expect(start.t).toBeGreaterThan(2.7);
+    expect(start.t).toBeLessThan(3.1);
+    expect(at(3.0).n).toBe(1);
+  });
+
+  it('tek kadraj; eller açıldıkça kutu büyür, bitince son halinde kalır', () => {
+    expect(evs.filter((e) => e.type === 'frameStart')).toHaveLength(1);
+    const end = evs.find((e) => e.type === 'frameEnd')!;
+    expect(end.t).toBeGreaterThan(7.8);
+    expect(end.t).toBeLessThan(8.2);
+    expect(at(7.5).rect!.w).toBeGreaterThan(at(3.0).rect!.w * 3);
+    expect(at(8.8).rect).toEqual(at(8.2).rect);
+  });
+
+  it('kadrajdan sonraki zoom ve taşımada L yanlışlıkla başlamaz', () => {
+    expect(snaps.filter((s) => s.t > 8.2).some((s) => s.framed)).toBe(false);
+    expect(at(9.5).kinds).toEqual(['zoom', 'zoom']);
+    expect(at(15).kinds).toEqual(['move']);
+    expect(scene.boxes).toHaveLength(1);
   });
 });
