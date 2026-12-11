@@ -1,7 +1,7 @@
 // Kutuları DOM'da gösterir. Koordinatlar video pikseli; yüzdeye çevrilip sahneye oturur.
 // Vurgu: gezinen elin altındaki bölge parlar; tutulan bölge daha koyu parlar.
 
-import type { Region } from '../scene/geometry';
+import { buttonRects, type Region } from '../scene/geometry';
 import type { Grab, Scene } from '../scene/scene';
 import type { Point } from '../types';
 
@@ -14,6 +14,8 @@ export function renderBoxes(
   videoW: number,
   videoH: number,
   moveStripPx: number,
+  edgeGrabPx: number,
+  buttonPx: number,
 ) {
   const marks: Mark[] = [];
   for (const at of hovers) {
@@ -40,6 +42,24 @@ export function renderBoxes(
       strip.className = 'strip';
       strip.style.height = pct(Math.min(moveStripPx, b.rect.h), b.rect.h);
       el.append(strip);
+      const btns = buttonRects(b.rect, edgeGrabPx, moveStripPx, buttonPx);
+      for (const action of ['undo', 'clear'] as const) {
+        const r = btns[action];
+        if (!r) continue;
+        const btn = document.createElement('div');
+        btn.className = `btn ${action}`;
+        btn.textContent = action === 'undo' ? '↶' : '✕';
+        Object.assign(btn.style, {
+          left: pct(r.x - b.rect.x, b.rect.w),
+          top: pct(r.y - b.rect.y, b.rect.h),
+          width: pct(r.w, b.rect.w),
+          height: pct(r.h, b.rect.h),
+        });
+        for (const m of marks) {
+          if (m.boxId === b.id && m.region.kind === 'button' && m.region.action === action) btn.classList.add('near');
+        }
+        el.append(btn);
+      }
 
       for (const m of marks.filter((x) => x.boxId === b.id)) {
         const cls = m.active ? 'on' : 'near';
@@ -48,7 +68,7 @@ export function renderBoxes(
             if (m.region.sides[side]) el.classList.add(`${cls}-${side}`);
           }
         } else if (m.region.kind === 'move') strip.classList.add(cls);
-        else el.classList.add(`${cls}-inside`);
+        else if (m.region.kind === 'inside') el.classList.add(`${cls}-inside`);
       }
       if (isZoom(scene, b.id)) el.classList.add('zoom');
       return el;

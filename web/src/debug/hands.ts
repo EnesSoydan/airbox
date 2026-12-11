@@ -3,11 +3,12 @@
 
 import { computeFpsStats } from '../capture/fpsStats';
 import { runVideoFile, startCamera } from '../capture/source';
-import { config, type FrameParams, type OneEuroParams, type PinchParams } from '../config';
+import { config, type FrameParams, type InkParams, type OneEuroParams, type PinchParams } from '../config';
 import { FrameMachine } from '../gestures/frameMachine';
 import { HandGestures } from '../gestures/hands';
 import { Scene } from '../scene/scene';
 import { renderBoxes } from './renderBoxes';
+import { drawInk } from './renderInk';
 import { HandTracker } from '../tracking/handTracker';
 import type { FrameEvent, FrameRecord, GestureEvent, HandRecording } from '../types';
 import { drawFrame, drawHands, drawPinchPoint } from './drawHands';
@@ -40,9 +41,10 @@ const modelMs: number[] = [];
 const pinchParams: PinchParams = { ...config.pinch };
 const euroParams: OneEuroParams = { ...config.oneEuro };
 const frameParams: FrameParams = { ...config.frame };
+const inkParams: InkParams = { ...config.ink };
 let gestures = new HandGestures(pinchParams, euroParams);
 let framer = new FrameMachine(frameParams, euroParams);
-let scene = new Scene({ ...config.scene });
+let scene = new Scene({ ...config.scene }, inkParams);
 const charts = {
   left: new SignalChart($<HTMLCanvasElement>('chartLeft'), 'SOL'),
   right: new SignalChart($<HTMLCanvasElement>('chartRight'), 'SAĞ'),
@@ -96,6 +98,7 @@ function onFrame(v: HTMLVideoElement, t: number) {
   logEvents(events, frameEvents);
   scene.applyFrame(frameEvents);
   scene.apply(events);
+  drawInk(ctx, scene, inkParams.resampleStepPx, inkParams.lineWidthPx);
   drawFrame(ctx, framer, t, frameParams.stableSec);
   $('lsig').textContent = (['left', 'right'] as const)
     .map((h) => {
@@ -113,7 +116,7 @@ function onFrame(v: HTMLVideoElement, t: number) {
     charts[m.hand].push(m.last);
     charts[m.hand].draw(pinchParams);
   }
-  renderBoxes($('boxes'), scene, hovers, v.videoWidth, v.videoHeight, config.scene.moveStripPx);
+  renderBoxes($('boxes'), scene, hovers, v.videoWidth, v.videoHeight, config.scene.moveStripPx, config.scene.edgeGrabPx, inkParams.buttonPx);
   times.push(t);
   while (times.length > 120) times.shift();
   const s = computeFpsStats(times, config.fps.windowSec, config.fps.dropFactor);
@@ -136,7 +139,7 @@ async function resetFor(name: string) {
   modelMs.length = 0;
   gestures = new HandGestures(pinchParams, euroParams);
   framer = new FrameMachine(frameParams, euroParams);
-  scene = new Scene({ ...config.scene });
+  scene = new Scene({ ...config.scene }, inkParams);
   $('boxes').replaceChildren();
   charts.left.clear();
   charts.right.clear();
@@ -167,7 +170,7 @@ $('rec').addEventListener('click', () => {
   // Sahneyi ve durum makinelerini sıfırla: kayıt boş sahneden başlasın.
   gestures = new HandGestures(pinchParams, euroParams);
   framer = new FrameMachine(frameParams, euroParams);
-  scene = new Scene({ ...config.scene });
+  scene = new Scene({ ...config.scene }, inkParams);
   frames = [];
   recording = true;
   status('kaydediliyor (sahne sıfırlandı)');
@@ -199,7 +202,7 @@ $('save').addEventListener('click', async () => {
 });
 
 // Eşik kaydırıcıları. [nesne, anahtar, en az, en çok, adım]
-type Knob = [PinchParams | OneEuroParams | FrameParams, string, number, number, number];
+type Knob = [PinchParams | OneEuroParams | FrameParams | InkParams, string, number, number, number];
 const knobs: Knob[] = [
   [pinchParams, 'startBelow', 0.05, 0.6, 0.01],
   [pinchParams, 'endAbove', 0.1, 1.0, 0.01],
@@ -213,6 +216,9 @@ const knobs: Knob[] = [
   [frameParams, 'thumbSpreadMin', 0.3, 1.2, 0.01],
   [frameParams, 'stableSec', 0, 1.5, 0.05],
   [frameParams, 'stablePx', 10, 120, 5],
+  [inkParams, 'gain', 1, 3, 0.1],
+  [inkParams, 'tailAbove', 0.15, 0.3, 0.01],
+  [inkParams, 'lineWidthPx', 2, 16, 1],
 ];
 const panel = $('knobs');
 for (const [obj, key, min, max, step] of knobs) {
@@ -230,7 +236,7 @@ for (const [obj, key, min, max, step] of knobs) {
   panel.append(row);
 }
 $('copyParams').addEventListener('click', () =>
-  navigator.clipboard.writeText(JSON.stringify({ pinch: pinchParams, oneEuro: euroParams, frame: frameParams }, null, 2)),
+  navigator.clipboard.writeText(JSON.stringify({ pinch: pinchParams, oneEuro: euroParams, frame: frameParams, ink: inkParams }, null, 2)),
 );
 
 HandTracker.create().then((t) => {

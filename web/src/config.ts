@@ -96,8 +96,27 @@ export const config = {
     /** Bu sürede her köşe ilk yerinden en fazla bu kadar oynayabilir (piksel). Videoda 24-27 px. */
     stablePx: 40,
   },
+  /** Faz 4: yazma. Uzunluklar video pikseli. */
+  ink: {
+    /**
+     * Kuyruk kırpma: yazarken oran bunun üstüne çıkınca gelen noktalar bekletilir. Kalem kalkarsa silinir,
+     * oran geri inerse çizgiye eklenir. pinch.startBelow ile aynı: tutmanın başladığı orana dönüş "hâlâ basılı".
+     */
+    tailAbove: 0.25,
+    /** Çizgi bu aralıkla eşit noktalara bölünür (çizim ve tanıyıcı için). */
+    resampleStepPx: 4,
+    /** Kazanç: mürekkep = çapa + (el − çapa) × kazanç. 1: el nereye, mürekkep oraya. */
+    gain: 1,
+    /** Kalem bundan uzun süre kalkık kalırsa yeni çizginin başı yeni çapa olur (saniye). */
+    gainResetSec: 1.5,
+    /** Çizgi kalınlığı (ekranda, zoom 1'de). */
+    lineWidthPx: 6,
+    /** Üst şeritteki geri al / sil düğmelerinin kenar uzunluğu. Şeridin kenar bandından aşağı kalan 40 px'e sığar. */
+    buttonPx: 36,
+  },
 } as const;
 
+export type InkParams = { -readonly [K in keyof typeof config.ink]: number };
 export type FrameParams = { -readonly [K in keyof typeof config.frame]: number };
 export type SceneParams = { -readonly [K in keyof typeof config.scene]: number };
 export type PinchParams = { -readonly [K in keyof typeof config.pinch]: number };

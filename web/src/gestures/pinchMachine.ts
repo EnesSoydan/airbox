@@ -55,9 +55,9 @@ export class PinchMachine {
       if (ratio > this.p.endAbove) {
         this.state = 'hover';
         this.candidate = 0;
-        events.push(this.event('pinchEnd', at, t));
+        events.push(this.event('pinchEnd', at, t, ratio));
       } else {
-        events.push(this.event('pinchMove', at, t));
+        events.push(this.event('pinchMove', at, t, ratio));
       }
     } else {
       this.state = 'hover';
@@ -65,7 +65,7 @@ export class PinchMachine {
       this.candidate = ok ? this.candidate + 1 : 0;
       if (this.candidate >= this.p.startFrames) {
         this.state = 'pinching';
-        events.push(this.event('pinchStart', at, t));
+        events.push(this.event('pinchStart', at, t, ratio));
       }
     }
 
@@ -87,7 +87,7 @@ export class PinchMachine {
     return events;
   }
 
-  private event(type: GestureEvent['type'], at: Point, t: number): GestureEvent {
-    return { type, hand: this.hand, at, t };
+  private event(type: GestureEvent['type'], at: Point, t: number, ratio?: number): GestureEvent {
+    return ratio === undefined ? { type, hand: this.hand, at, t } : { type, hand: this.hand, at, t, ratio };
   }
 }

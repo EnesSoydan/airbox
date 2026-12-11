@@ -8,7 +8,11 @@ export type { Rect };
 export type Sides = { left: boolean; right: boolean; top: boolean; bottom: boolean };
 
 /** Noktanın kutuda denk geldiği bölge. Öncelik: köşe/kenar > taşıma şeridi > iç. */
-export type Region = { kind: 'resize'; sides: Sides } | { kind: 'move' } | { kind: 'inside' };
+export type Region =
+  | { kind: 'resize'; sides: Sides }
+  | { kind: 'move' }
+  | { kind: 'button'; action: 'undo' | 'clear' }
+  | { kind: 'inside' };
 
 /** İki noktayı köşe kabul eden dikdörtgen. */
 export function rectFromPoints(a: Point, b: Point): Rect {
@@ -21,7 +25,7 @@ export const center = (r: Rect): Point => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 
  * p kutunun neresinde? edgeGrab: kenarın toplam tutma kalınlığı (iki yana yarısı).
  * Kenar bandı kutunun biraz dışına da taşar; havada kenarı ıskalamak kolay olmasın.
  */
-export function hitTest(r: Rect, p: Point, edgeGrab: number, moveStrip: number): Region | null {
+export function hitTest(r: Rect, p: Point, edgeGrab: number, moveStrip: number, buttonPx = 0): Region | null {
   const half = edgeGrab / 2;
   const right = r.x + r.w;
   const bottom = r.y + r.h;
@@ -39,7 +43,14 @@ export function hitTest(r: Rect, p: Point, edgeGrab: number, moveStrip: number):
     bottom: db <= half && db < dt,
   };
   if (sides.left || sides.right || sides.top || sides.bottom) return { kind: 'resize', sides };
-  if (p.y < r.y + moveStrip) return { kind: 'move' };
+  if (p.y < r.y + moveStrip) {
+    const b = buttonRects(r, edgeGrab, moveStrip, buttonPx);
+    for (const action of ['undo', 'clear'] as const) {
+      const q = b[action];
+      if (q && p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h) return { kind: 'button', action };
+    }
+    return { kind: 'move' };
+  }
   return { kind: 'inside' };
 }
 
@@ -78,4 +89,17 @@ export function scaleRect(start: Rect, about: Point, s: number, minW: number, mi
     w: start.w * sx,
     h: start.h * sy,
   };
+}
+
+/**
+ * Üst şeridin sağ ucundaki geri al ve sil düğmeleri: sağ kenar bandının hemen solunda, şeridin
+ * kenar bandından aşağı kalan kısmında dikeyde ortalı. Kutu darsa (taşıma şeridine yer kalmazsa) yok.
+ */
+export function buttonRects(r: Rect, edgeGrab: number, moveStrip: number, size: number): { undo?: Rect; clear?: Rect } {
+  const half = edgeGrab / 2;
+  if (size <= 0 || r.w < 2 * half + 3 * size) return {};
+  const y = r.y + half + Math.max(0, (moveStrip - half - size) / 2);
+  const clear = { x: r.x + r.w - half - size, y, w: size, h: size };
+  const undo = { x: clear.x - size, y, w: size, h: size };
+  return { undo, clear };
 }

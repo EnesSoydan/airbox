@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { config } from '../src/config';
 import type { Rect } from '../src/scene/geometry';
-import { Scene } from '../src/scene/scene';
+import { newBox, Scene } from '../src/scene/scene';
 import type { FrameEvent, GestureEvent, Handedness } from '../src/types';
 import { loadRecording } from './fixture';
 import { replay } from './replay';
@@ -164,7 +164,7 @@ describe('Sahne, tek elli eylemler', () => {
     t,
   });
   const withBox = () => {
-    const s = new Scene({ ...config.scene });
+    const s = new Scene({ ...config.scene }, { ...config.ink });
     s.apply([ev('pinchStart', 'left', 400, 300, 0), ev('pinchStart', 'right', 450, 300, 0.05)]);
     s.apply([ev('pinchMove', 'left', 200, 200, 0.2), ev('pinchMove', 'right', 600, 400, 0.2)]);
     s.apply([ev('pinchEnd', 'left', 200, 200, 0.3), ev('pinchEnd', 'right', 600, 400, 0.3)]);
@@ -199,16 +199,16 @@ describe('Sahne, tek elli eylemler', () => {
   });
 
   it('boşlukta uzak iki el ya da geç gelen ikinci el kutu açmaz', () => {
-    const s = new Scene({ ...config.scene });
+    const s = new Scene({ ...config.scene }, { ...config.ink });
     s.apply([ev('pinchStart', 'left', 100, 300, 0), ev('pinchStart', 'right', 400, 300, 0.05)]);
     expect(s.boxes).toHaveLength(0);
-    const s2 = new Scene({ ...config.scene });
+    const s2 = new Scene({ ...config.scene }, { ...config.ink });
     s2.apply([ev('pinchStart', 'left', 400, 300, 0), ev('pinchStart', 'right', 450, 300, 0.5)]);
     expect(s2.boxes).toHaveLength(0);
   });
 
   it('çok küçük bırakılan yeni kutu silinir', () => {
-    const s = new Scene({ ...config.scene });
+    const s = new Scene({ ...config.scene }, { ...config.ink });
     s.apply([ev('pinchStart', 'left', 400, 300, 0), ev('pinchStart', 'right', 430, 300, 0.05)]);
     expect(s.boxes).toHaveLength(1);
     s.apply([ev('pinchEnd', 'left', 400, 300, 0.2)]);
@@ -294,7 +294,7 @@ describe('Sahne, L kadrajı olayları', () => {
   });
 
   it('kutu yokken kadraj yeni kutu açar; kadraj bitince kutu kalır', () => {
-    const s = new Scene({ ...config.scene });
+    const s = new Scene({ ...config.scene }, { ...config.ink });
     s.applyFrame([fe('frameStart', 100, 100, 300, 200, 0)]);
     expect(s.boxes).toHaveLength(1);
     s.applyFrame([fe('frameMove', 120, 110, 260, 180, 0.1), fe('frameEnd', 120, 110, 260, 180, 0.2)]);
@@ -303,10 +303,10 @@ describe('Sahne, L kadrajı olayları', () => {
   });
 
   it('en çok örtüşen kutuyu alır; hiçbiriyle örtüşmezse yeni kutu açar', () => {
-    const s = new Scene({ ...config.scene });
+    const s = new Scene({ ...config.scene }, { ...config.ink });
     s.boxes = [
-      { id: 1, rect: { x: 0, y: 0, w: 200, h: 200 } },
-      { id: 2, rect: { x: 300, y: 0, w: 200, h: 200 } },
+      newBox(1, { x: 0, y: 0, w: 200, h: 200 }),
+      newBox(2, { x: 300, y: 0, w: 200, h: 200 }),
     ];
     s.applyFrame([fe('frameStart', 150, 50, 300, 100, 0)]); // 1 ile 50, 2 ile 150 genişlik örtüşür
     expect(s.framedBoxId).toBe(2);
@@ -316,7 +316,7 @@ describe('Sahne, L kadrajı olayları', () => {
   });
 
   it('kadraj en küçük boyuttan darsa kutu merkezi sabit en küçük boyutta kalır', () => {
-    const s = new Scene({ ...config.scene });
+    const s = new Scene({ ...config.scene }, { ...config.ink });
     s.applyFrame([fe('frameStart', 400, 300, 20, 10, 0)]);
     const { minWidthPx: w, minHeightPx: h } = config.scene;
     expect(s.boxes[0].rect).toEqual({ x: 410 - w / 2, y: 305 - h / 2, w, h });

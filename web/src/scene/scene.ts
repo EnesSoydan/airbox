@@ -7,26 +7,40 @@
 // | Boşlukta, iki el yakın, 300 ms    | iki | create   |
 // | Kenar / köşe                      | tek | resize   |
 // | Üst şerit                         | tek | move     |
-// | İç                                | tek | write    | (Faz 4)
+// | Üst şeritte geri al / sil düğmesi | tek | undo / clear, sonra idle |
+// | İç                                | tek | write: kalem basılı, çizgi |
 // | Aynı kutu: ilk el içte (süresiz) ya da şeritte/kenarda (300 ms), ikinci el içte/şeritte | iki | zoom |
 // | Aynı kutunun iki kenarı           | iki | iki ayrı resize, birbirini ezmez |
 //
 // L kadrajı (applyFrame): kadraj başlayınca kadrajla en çok örtüşen kutu seçilir; hiçbir kutuyla
 // örtüşmüyorsa yeni kutu açılır. Kadraj sürdükçe kutu kadrajı izler, bitince son halinde kalır.
+//
+// Yazma (Faz 4): çizgiler kutunun mürekkep uzayında (ink.ts). Kazanç: mürekkep = çapa + (el − çapa) × gain.
+// Çapa kelimenin ilk çizgisinin başı; kalem gainResetSec'ten uzun kalkık kalınca ya da başka kutuda yenilenir.
 
-import type { SceneParams } from '../config';
+import type { InkParams, SceneParams } from '../config';
 import type { FrameEvent, GestureEvent, Handedness, Point } from '../types';
 import { center, hitTest, rectFromPoints, resizeRect, scaleRect, type Rect, type Region, type Sides } from './geometry';
+import { newInk, Pen, scaleInk, toLocal, type Ink } from './ink';
 
-export type Box = { id: number; rect: Rect };
+export type Box = { id: number; rect: Rect; ink: Ink };
+
+export const newBox = (id: number, rect: Rect): Box => ({ id, rect: { ...rect }, ink: newInk({ x: rect.x, y: rect.y }) });
 
 export type Grab =
   | { kind: 'empty'; t: number; at: Point } // boşlukta tek el; ikinci eli bekliyor
   | { kind: 'create'; boxId: number }
   | { kind: 'resize'; boxId: number; t: number; startAt: Point; startRect: Rect; sides: Sides }
   | { kind: 'move'; boxId: number; t: number; lastAt: Point; startRect: Rect }
-  | { kind: 'write'; boxId: number; t: number; startRect: Rect }
-  | { kind: 'zoom'; boxId: number; startRect: Rect; about: Point; startDist: number }
+  | { kind: 'write'; boxId: number; t: number; startRect: Rect; pen: Pen }
+  | {
+      kind: 'zoom';
+      boxId: number;
+      startRect: Rect;
+      startInk: { origin: Point; scale: number };
+      about: Point;
+      startDist: number;
+    }
   | { kind: 'idle' }; // eylemi bitmiş el; bırakana kadar bir şey yapmaz
 
 const other = (h: Handedness): Handedness => (h === 'left' ? 'right' : 'left');
@@ -42,8 +56,13 @@ export class Scene {
   framedBoxId: number | null = null;
   private at: Partial<Record<Handedness, Point>> = {};
   private nextId = 1;
+  /** Kazanç çapası: ekran uzayında; lastUp: kalemin son kalktığı an. */
+  private anchor: { boxId: number; at: Point; lastUp: number } | null = null;
 
-  constructor(private p: SceneParams) {}
+  constructor(
+    private p: SceneParams,
+    private ink: InkParams,
+  ) {}
 
   apply(events: GestureEvent[]) {
     for (const e of events) {
@@ -64,7 +83,7 @@ export class Scene {
           if (a > bestArea) [best, bestArea] = [b, a];
         }
         if (!best) {
-          best = { id: this.nextId++, rect: this.fitMin(e.rect) };
+          best = newBox(this.nextId++, this.fitMin(e.rect));
           this.boxes.push(best);
         }
         this.framedBoxId = best.id;
@@ -82,7 +101,7 @@ export class Scene {
   /** En üstteki (en son eklenen) kutudan başlayarak p'ye denk gelen kutu ve bölge. */
   hit(p: Point): { box: Box; region: Region } | null {
     for (let i = this.boxes.length - 1; i >= 0; i--) {
-      const region = hitTest(this.boxes[i].rect, p, this.p.edgeGrabPx, this.p.moveStripPx);
+      const region = hitTest(this.boxes[i].rect, p, this.p.edgeGrabPx, this.p.moveStripPx, this.ink.buttonPx);
       if (region) return { box: this.boxes[i], region };
     }
     return null;
@@ -95,7 +114,7 @@ export class Scene {
     // İkinci el: yeni kutu mu?
     if (!hit && mate?.kind === 'empty' && e.t - mate.t <= this.p.twoHandWindowSec) {
       if (dist(mate.at, e.at) <= this.p.newBoxMaxStartPx) {
-        const box: Box = { id: this.nextId++, rect: this.createRect(mate.at, e.at) };
+        const box = newBox(this.nextId++, this.createRect(mate.at, e.at));
         this.boxes.push(box);
         this.grabs[e.hand] = { kind: 'create', boxId: box.id };
         this.grabs[other(e.hand)] = { kind: 'create', boxId: box.id };
@@ -120,12 +139,19 @@ export class Scene {
       mate.boxId === hit.box.id
     ) {
       const box = hit.box;
-      if (mate.kind === 'move' || mate.kind === 'resize') box.rect = { ...mate.startRect }; // ilk elin işini geri al
+      // İlk elin işini geri al: taşımada yazı da geri gider; yazmada yarım çizgi silinir.
+      if (mate.kind === 'move') {
+        box.ink.origin.x += mate.startRect.x - box.rect.x;
+        box.ink.origin.y += mate.startRect.y - box.rect.y;
+      }
+      if (mate.kind === 'move' || mate.kind === 'resize') box.rect = { ...mate.startRect };
+      if (mate.kind === 'write') box.ink.live = null;
       const mateAt = this.at[other(e.hand)]!;
       const zoom: Grab = {
         kind: 'zoom',
         boxId: box.id,
         startRect: { ...box.rect },
+        startInk: { origin: { ...box.ink.origin }, scale: box.ink.scale },
         about: center(box.rect),
         startDist: Math.max(1, dist(mateAt, e.at)),
       };
@@ -141,7 +167,28 @@ export class Scene {
     const base = { boxId: hit.box.id, t: e.t, startRect: { ...hit.box.rect } };
     if (hit.region.kind === 'resize') this.grabs[e.hand] = { kind: 'resize', ...base, startAt: e.at, sides: hit.region.sides };
     else if (hit.region.kind === 'move') this.grabs[e.hand] = { kind: 'move', ...base, lastAt: e.at };
-    else this.grabs[e.hand] = { kind: 'write', ...base };
+    else if (hit.region.kind === 'button') {
+      const ink = hit.box.ink;
+      if (hit.region.action === 'undo') ink.strokes.pop();
+      else ink.strokes = [];
+      this.grabs[e.hand] = { kind: 'idle' };
+    } else {
+      const a = this.anchor;
+      if (!a || a.boxId !== hit.box.id || e.t - a.lastUp > this.ink.gainResetSec) {
+        this.anchor = { boxId: hit.box.id, at: e.at, lastUp: e.t };
+      }
+      const pen = new Pen(this.ink.tailAbove);
+      this.grabs[e.hand] = { kind: 'write', ...base, pen };
+      hit.box.ink.live = pen.stroke;
+      this.penAdd(hit.box, pen, e);
+    }
+  }
+
+  private penAdd(box: Box, pen: Pen, e: GestureEvent) {
+    const a = this.anchor!.at;
+    const g = this.ink.gain;
+    const p = { x: a.x + (e.at.x - a.x) * g, y: a.y + (e.at.y - a.y) * g };
+    pen.add(toLocal(box.ink, p), e.t * 1000, e.ratio);
   }
 
   private onMove(e: GestureEvent) {
@@ -158,11 +205,21 @@ export class Scene {
       box.rect = resizeRect(box.rect, g.startRect, g.sides, e.at.x - g.startAt.x, e.at.y - g.startAt.y, minW, minH);
     } else if (g.kind === 'move') {
       // Artımlı: bir önceki kareden bu yana kayma. Başka bir el aynı anda kenar çekiyorsa onu ezmez.
-      box.rect = { ...box.rect, x: box.rect.x + e.at.x - g.lastAt.x, y: box.rect.y + e.at.y - g.lastAt.y };
+      const dx = e.at.x - g.lastAt.x, dy = e.at.y - g.lastAt.y;
+      box.rect = { ...box.rect, x: box.rect.x + dx, y: box.rect.y + dy };
+      box.ink.origin = { x: box.ink.origin.x + dx, y: box.ink.origin.y + dy };
       g.lastAt = e.at;
     } else if (g.kind === 'zoom') {
       const mateAt = this.at[other(e.hand)];
-      if (mateAt) box.rect = scaleRect(g.startRect, g.about, dist(mateAt, e.at) / g.startDist, minW, minH);
+      if (mateAt) {
+        box.rect = scaleRect(g.startRect, g.about, dist(mateAt, e.at) / g.startDist, minW, minH);
+        // Yazı kutunun genişliğiyle aynı oranda ölçeklenir (en küçük boyut sınırı dahil).
+        const ink = scaleInk(g.startInk, g.about, box.rect.w / g.startRect.w);
+        box.ink.origin = ink.origin;
+        box.ink.scale = ink.scale;
+      }
+    } else if (g.kind === 'write') {
+      this.penAdd(box, g.pen, e);
     }
   }
 
@@ -172,6 +229,15 @@ export class Scene {
     if (!g) return;
     const mate = this.grabs[other(e.hand)];
 
+    if (g.kind === 'write') {
+      const box = this.box(g.boxId);
+      const stroke = g.pen.finish();
+      if (box && box.ink.live === stroke) {
+        if (stroke.points.length > 0) box.ink.strokes.push(stroke);
+        box.ink.live = null;
+      }
+      if (this.anchor) this.anchor.lastUp = e.t;
+    }
     if (g.kind === 'create') {
       const box = this.box(g.boxId);
       if (box && (box.rect.w < this.p.minWidthPx || box.rect.h < this.p.minHeightPx)) {

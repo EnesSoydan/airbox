@@ -4,7 +4,7 @@ import { config } from '../src/config';
 import { FrameMachine } from '../src/gestures/frameMachine';
 import { HandGestures } from '../src/gestures/hands';
 import type { Rect } from '../src/scene/geometry';
-import { Scene } from '../src/scene/scene';
+import { newBox, Scene } from '../src/scene/scene';
 import type { FrameEvent, GestureEvent, HandRecording } from '../src/types';
 
 export type Snapshot = { t: number; events: GestureEvent[]; frameEvents: FrameEvent[]; scene: Scene };
@@ -20,8 +20,8 @@ export type ReplayOptions = {
 export function replay(rec: HandRecording, onFrame?: (s: Snapshot) => void, opts: ReplayOptions = {}): Scene {
   const gestures = new HandGestures({ ...config.pinch }, { ...config.oneEuro });
   const framer = new FrameMachine({ ...config.frame }, { ...config.oneEuro });
-  const scene = new Scene({ ...config.scene });
-  scene.boxes = (opts.boxes ?? []).map((rect, i) => ({ id: 1000 + i, rect: { ...rect } }));
+  const scene = new Scene({ ...config.scene }, { ...config.ink });
+  scene.boxes = (opts.boxes ?? []).map((rect, i) => newBox(1000 + i, rect));
   for (const f of rec.frames) {
     if (opts.from !== undefined && f.t < opts.from) continue;
     const frameEvents = framer.update(f);
