@@ -4,6 +4,9 @@ export type Point = { x: number; y: number };
 
 export type Handedness = 'left' | 'right';
 
+/** Ekran uzayında eksenlere paralel dikdörtgen, piksel. */
+export type Rect = { x: number; y: number; w: number; h: number };
+
 /**
  * Bir karede bir elin 21 noktası.
  * Noktalar piksel cinsinden ve aynalanmış (ekranda görünen) uzaydadır:
@@ -29,6 +32,16 @@ export type GestureEvent = {
   type: 'pinchStart' | 'pinchMove' | 'pinchEnd';
   hand: Handedness;
   at: Point;
+  t: number;
+};
+
+/**
+ * L kadrajı olayları. rect: iki L köşesinin gerdiği dikdörtgen, 1€ ile yumuşatılmış.
+ * frameEnd'deki rect son geçerli kadrajdır. t: saniye.
+ */
+export type FrameEvent = {
+  type: 'frameStart' | 'frameMove' | 'frameEnd';
+  rect: Rect;
   t: number;
 };
 

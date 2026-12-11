@@ -1,12 +1,13 @@
-// Kaydı uçtan uca oynatır: el kareleri → durum makinesi → sahne.
+// Kaydı uçtan uca oynatır: el kareleri → durum makineleri (pinch, L kadrajı) → sahne.
 
 import { config } from '../src/config';
+import { FrameMachine } from '../src/gestures/frameMachine';
 import { HandGestures } from '../src/gestures/hands';
 import type { Rect } from '../src/scene/geometry';
 import { Scene } from '../src/scene/scene';
-import type { GestureEvent, HandRecording } from '../src/types';
+import type { FrameEvent, GestureEvent, HandRecording } from '../src/types';
 
-export type Snapshot = { t: number; events: GestureEvent[]; scene: Scene };
+export type Snapshot = { t: number; events: GestureEvent[]; frameEvents: FrameEvent[]; scene: Scene };
 
 export type ReplayOptions = {
   /** Bu saniyeden önceki kareleri atla. O anda hiçbir el tutuyor olmamalı. */
@@ -18,13 +19,16 @@ export type ReplayOptions = {
 /** Her karede onFrame çağrılır; sahne yerinde güncellenir. */
 export function replay(rec: HandRecording, onFrame?: (s: Snapshot) => void, opts: ReplayOptions = {}): Scene {
   const gestures = new HandGestures({ ...config.pinch }, { ...config.oneEuro });
+  const framer = new FrameMachine({ ...config.frame }, { ...config.oneEuro });
   const scene = new Scene({ ...config.scene });
   scene.boxes = (opts.boxes ?? []).map((rect, i) => ({ id: 1000 + i, rect: { ...rect } }));
   for (const f of rec.frames) {
     if (opts.from !== undefined && f.t < opts.from) continue;
+    const frameEvents = framer.update(f);
     const events = gestures.update(f);
+    scene.applyFrame(frameEvents);
     scene.apply(events);
-    onFrame?.({ t: f.t, events, scene });
+    onFrame?.({ t: f.t, events, frameEvents, scene });
   }
   return scene;
 }

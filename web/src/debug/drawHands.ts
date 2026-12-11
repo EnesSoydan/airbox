@@ -1,5 +1,6 @@
 // El iskeletini canvas'a çizer. Noktalar zaten aynalanmış piksel uzayında.
 
+import type { FrameMachine } from '../gestures/frameMachine';
 import type { HandFrame } from '../types';
 
 /** 21 noktanın bağlantıları: avuç ve beş parmak. */
@@ -52,5 +53,34 @@ export function drawHands(ctx: CanvasRenderingContext2D, hands: HandFrame[], sho
     const w = h.points[0];
     ctx.font = 'bold 20px system-ui';
     ctx.fillText(`${h.hand === 'left' ? 'SOL' : 'SAĞ'} ${h.score.toFixed(2)}`, w.x - 30, w.y + 30);
+  }
+}
+
+/**
+ * L kadrajı: her elin L köşesi ve dört sinyali; beklerken kesik çizgili dikdörtgen ve dolan çubuk,
+ * kadraj sürerken kalın dikdörtgen.
+ */
+export function drawFrame(ctx: CanvasRenderingContext2D, m: FrameMachine, t: number, stableSec: number) {
+  for (const h of [m.hands.left, m.hands.right]) {
+    if (!h.signals || !h.corner) continue;
+    const c = h.inL ? '#ff9800' : '#9e9e9e';
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.arc(h.corner.x, h.corner.y, 8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (m.state === 'idle') return;
+  const a = m.hands.left.corner!, b = m.hands.right.corner!;
+  const r = m.state === 'framing' && m.rect ? m.rect : { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) };
+  ctx.save();
+  ctx.strokeStyle = '#ff9800';
+  ctx.lineWidth = m.state === 'framing' ? 4 : 2;
+  if (m.state === 'arming') ctx.setLineDash([10, 8]);
+  ctx.strokeRect(r.x, r.y, r.w, r.h);
+  ctx.restore();
+  if (m.state === 'arming') {
+    const k = Math.min(1, (t - m.armSince) / stableSec);
+    ctx.fillStyle = '#ff9800';
+    ctx.fillRect(r.x, r.y - 10, r.w * k, 6);
   }
 }

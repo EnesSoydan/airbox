@@ -1,8 +1,8 @@
 // Dikdörtgen geometrisi ve hit test. Saf TypeScript.
 
-import type { Point } from '../types';
+import type { Point, Rect } from '../types';
 
-export type Rect = { x: number; y: number; w: number; h: number };
+export type { Rect };
 
 /** Hangi kenarlar çekiliyor. Köşe = iki kenar. */
 export type Sides = { left: boolean; right: boolean; top: boolean; bottom: boolean };

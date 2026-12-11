@@ -41,3 +41,33 @@ Taşıma için 300 ms penceresi kaldı, yoksa uzun taşımadan sonra kutu eski y
 Kayıt eski kuralla alındığı için 23 sn'den sonrası canlıda görülenden farklı oynuyor. Taşıma testi kaydı 27,8 sn'den, canlıdaki kutu durumuyla başlatıyor (`replay` içindeki `from` ve `boxes` seçenekleri).
 
 Ders: bir kural değişince eski kayıtların o kurala bağlı bölümleri bozulabilir. Kayıt testleri uzun zincirler yerine kısa bölümler halinde yazılmalı.
+
+## Faz 3b: L kadrajı
+
+Bir el L pozunda sayılması için dört şartın hepsi sağlanmalı. Eşikler `config.frame` içinde:
+
+| Sinyal | Şart | Videoda L | Gevşek el |
+|---|---|---|---|
+| İşaret açıklığı d(8,0)/d(6,0) | > 1,25 | 1,30-1,37 | 1,15 |
+| Öteki üç parmağın açıklığı | < 0,85 | 0,62-0,79 | 0,94 |
+| Başparmak d(4,5)/el boyu | > 0,7 | 0,78-1,11 | 0,71 |
+| Başparmak-işaret açısı | 45-120° | 59-94° | 44° |
+
+- Başlama ve bitiş iki kare onayıyla olur.
+- L'nin köşesi, başparmak kökü ile işaret kökünün ortasıdır.
+- İki el 0,5 sn L pozunda durmalı ve köşeler bu sürede 40 px'ten az oynamalı. Kadraj ancak o zaman başlar.
+- Köşeler 1€ ile yumuşatılır.
+- Kadraj kutu seçimi:
+  - Kadrajla en çok örtüşen kutu seçilir.
+  - Hiçbir kutuyla örtüşmüyorsa yeni kutu açılır.
+  - Kutu, kadraj sürdükçe onu izler ve en küçük boyutun altına inmez.
+  - Kadraj bitince kutu son halinde kalır.
+- Ayrım temiz:
+  - Videoda iki el 3,73/3,80-5,62 sn arasında kesintisiz L.
+  - 36 sn'lik kamera kaydında hiçbir karede L yok.
+
+Videoda kadraj 4,42 sn'de başlıyor ve kutu 320×120'den 423×144'e oturuyor. Eller yaklaşınca kutu 208×72'ye küçülüyor. Kadraj 5,73 sn'de bitiyor.
+
+Kural eki: bir el bir kenarı tutarken ikinci el 300 ms içinde aynı kutunun içini ya da üst şeridini tutarsa zoom başlar ve kenar çekmesi geri alınır. Neden: kutu küçülünce üst şerit daralıyor. Videoda 5,93 sn'de sağ el şeridi hedefledi ama üst kenar bandına düştü.
+
+Toplam 69 test.

@@ -1,15 +1,16 @@
 // El takibi sayfası: kamera veya video, el iskeleti, FPS, kayıt (Faz 1),
-// pinch sinyalleri, durum makinesi ve eşik kaydırıcıları (Faz 2).
+// pinch sinyalleri, durum makinesi ve eşik kaydırıcıları (Faz 2), kutular (Faz 3a), L kadrajı (Faz 3b).
 
 import { computeFpsStats } from '../capture/fpsStats';
 import { runVideoFile, startCamera } from '../capture/source';
-import { config, type OneEuroParams, type PinchParams } from '../config';
+import { config, type FrameParams, type OneEuroParams, type PinchParams } from '../config';
+import { FrameMachine } from '../gestures/frameMachine';
 import { HandGestures } from '../gestures/hands';
 import { Scene } from '../scene/scene';
 import { renderBoxes } from './renderBoxes';
 import { HandTracker } from '../tracking/handTracker';
-import type { FrameRecord, GestureEvent, HandRecording } from '../types';
-import { drawHands, drawPinchPoint } from './drawHands';
+import type { FrameEvent, FrameRecord, GestureEvent, HandRecording } from '../types';
+import { drawFrame, drawHands, drawPinchPoint } from './drawHands';
 import { SignalChart } from './signalChart';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -38,7 +39,9 @@ const modelMs: number[] = [];
 // config.ts'e yazılmaz: beğendiğin değerleri "Değerleri kopyala" ile alıp config.ts'e taşı.
 const pinchParams: PinchParams = { ...config.pinch };
 const euroParams: OneEuroParams = { ...config.oneEuro };
+const frameParams: FrameParams = { ...config.frame };
 let gestures = new HandGestures(pinchParams, euroParams);
+let framer = new FrameMachine(frameParams, euroParams);
 let scene = new Scene({ ...config.scene });
 const charts = {
   left: new SignalChart($<HTMLCanvasElement>('chartLeft'), 'SOL'),
@@ -46,7 +49,11 @@ const charts = {
 };
 const eventLog: string[] = [];
 
-function logEvents(events: GestureEvent[]) {
+function logEvents(events: GestureEvent[], frameEvents: FrameEvent[]) {
+  for (const e of frameEvents) {
+    if (e.type === 'frameStart') eventLog.unshift(`${e.t.toFixed(2)} s  L kadrajı başladı`);
+    if (e.type === 'frameEnd') eventLog.unshift(`${e.t.toFixed(2)} s  L kadrajı bitti`);
+  }
   for (const e of events) {
     if (e.type === 'pinchMove') continue;
     const word = e.type === 'pinchStart' ? 'başladı' : 'bitti';
@@ -84,9 +91,21 @@ function onFrame(v: HTMLVideoElement, t: number) {
     if (t - recordStart > MAX_CAMERA_SEC) stopRecording('süre doldu');
   }
 
+  const frameEvents = framer.update({ t, hands });
   const events = gestures.update({ t, hands });
-  logEvents(events);
+  logEvents(events, frameEvents);
+  scene.applyFrame(frameEvents);
   scene.apply(events);
+  drawFrame(ctx, framer, t, frameParams.stableSec);
+  $('lsig').textContent = (['left', 'right'] as const)
+    .map((h) => {
+      const x = framer.hands[h];
+      const s = x.signals;
+      const name = h === 'left' ? 'sol' : 'sağ';
+      if (!s) return `${name} –`;
+      return `${name}${x.inL ? ' L' : ''} işaret ${s.index.toFixed(2)} öteki ${s.others.toFixed(2)} başp ${s.thumb.toFixed(2)} ${s.angle.toFixed(0)}°`;
+    })
+    .join('  |  ') + `  (${framer.state})`;
   const hovers = [];
   for (const m of [gestures.left, gestures.right]) {
     if (m.last.at) drawPinchPoint(ctx, m.last.at, m.state === 'pinching');
@@ -116,6 +135,7 @@ async function resetFor(name: string) {
   camTimes.length = 0;
   modelMs.length = 0;
   gestures = new HandGestures(pinchParams, euroParams);
+  framer = new FrameMachine(frameParams, euroParams);
   scene = new Scene({ ...config.scene });
   $('boxes').replaceChildren();
   charts.left.clear();
@@ -146,6 +166,7 @@ $('rec').addEventListener('click', () => {
   if (recording) return stopRecording('elle');
   // Sahneyi ve durum makinelerini sıfırla: kayıt boş sahneden başlasın.
   gestures = new HandGestures(pinchParams, euroParams);
+  framer = new FrameMachine(frameParams, euroParams);
   scene = new Scene({ ...config.scene });
   frames = [];
   recording = true;
@@ -178,7 +199,7 @@ $('save').addEventListener('click', async () => {
 });
 
 // Eşik kaydırıcıları. [nesne, anahtar, en az, en çok, adım]
-type Knob = [PinchParams | OneEuroParams, string, number, number, number];
+type Knob = [PinchParams | OneEuroParams | FrameParams, string, number, number, number];
 const knobs: Knob[] = [
   [pinchParams, 'startBelow', 0.05, 0.6, 0.01],
   [pinchParams, 'endAbove', 0.1, 1.0, 0.01],
@@ -187,6 +208,11 @@ const knobs: Knob[] = [
   [pinchParams, 'lostGraceFrames', 0, 6, 1],
   [euroParams, 'minCutoff', 0.1, 5, 0.1],
   [euroParams, 'beta', 0, 0.1, 0.001],
+  [frameParams, 'indexExtMin', 1, 1.6, 0.01],
+  [frameParams, 'othersOpennessMax', 0.5, 1.1, 0.01],
+  [frameParams, 'thumbSpreadMin', 0.3, 1.2, 0.01],
+  [frameParams, 'stableSec', 0, 1.5, 0.05],
+  [frameParams, 'stablePx', 10, 120, 5],
 ];
 const panel = $('knobs');
 for (const [obj, key, min, max, step] of knobs) {
@@ -204,7 +230,7 @@ for (const [obj, key, min, max, step] of knobs) {
   panel.append(row);
 }
 $('copyParams').addEventListener('click', () =>
-  navigator.clipboard.writeText(JSON.stringify({ pinch: pinchParams, oneEuro: euroParams }, null, 2)),
+  navigator.clipboard.writeText(JSON.stringify({ pinch: pinchParams, oneEuro: euroParams, frame: frameParams }, null, 2)),
 );
 
 HandTracker.create().then((t) => {

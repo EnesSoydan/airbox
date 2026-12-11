@@ -1,51 +1,68 @@
 import { describe, expect, it } from 'vitest';
 import { config } from '../src/config';
+import type { Rect } from '../src/scene/geometry';
 import { Scene } from '../src/scene/scene';
-import type { GestureEvent, Handedness } from '../src/types';
+import type { FrameEvent, GestureEvent, Handedness } from '../src/types';
 import { loadRecording } from './fixture';
 import { replay } from './replay';
 
 describe('Sahne, örnek video (WIN_20261210_01_12_34_Pro)', () => {
-  const kinds: Record<string, string[]> = {};
+  // Sırayla: 1,1-3,6 sn iki elle kutu aç; 3,7-5,6 sn L kadrajı, eller yaklaşır; 5,9-6,4 sn zoom.
+  type Snap = { t: number; rect: Rect | null; framed: number | null; grabs: Record<string, string> };
+  const snaps: Snap[] = [];
   const scene = replay(loadRecording(), ({ t, scene }) => {
-    for (const [h, g] of Object.entries(scene.grabs)) (kinds[h] ??= []).push(`${t.toFixed(2)}:${g!.kind}`);
+    const grabs: Record<string, string> = {};
+    for (const [h, g] of Object.entries(scene.grabs)) grabs[h] = g!.kind;
+    snaps.push({ t, rect: scene.boxes[0] ? { ...scene.boxes[0].rect } : null, framed: scene.framedBoxId, grabs });
   });
-  const boxAt = (t: number) => {
-    let snap: { x: number; y: number; w: number; h: number } | undefined;
-    replay(loadRecording(), (s) => {
-      if (Math.abs(s.t - t) < 0.04) snap = s.scene.boxes[0] && { ...s.scene.boxes[0].rect };
-    });
-    return snap;
-  };
+  const at = (t: number) => snaps.reduce((a, b) => (Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a));
+  const ctr = (r: Rect) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 
-  it('tam bir kutu açılır ve L kadrajı (3a) kutuya dokunmaz', () => {
+  it('tek kutu açılır; L kadrajı yeni kutu açmaz, var olanı alır', () => {
     expect(scene.boxes).toHaveLength(1);
-    expect(boxAt(5.0)).toEqual(boxAt(3.73));
+    expect(snaps.some((s) => s.framed !== null && s.framed !== scene.boxes[0].id)).toBe(false);
   });
 
   it('1,1-3,6 sn: iki elle açılan kutu tek satır ve eller kadar geniş', () => {
-    const r = boxAt(3.73)!;
+    const r = at(3.73).rect!;
     expect(r.h).toBe(config.scene.lineHeightPx); // eller aynı yükseklikte çekti
     expect(r.w).toBeGreaterThan(280);
     expect(r.w).toBeLessThan(380);
   });
 
-  it('5,9-6,4 sn: iki el aynı kutuyu tutunca zoom; kutu büyür, merkezi kaymaz', () => {
-    expect(kinds.left.some((k) => k.endsWith(':zoom'))).toBe(true);
-    const before = boxAt(3.73)!;
-    const after = scene.boxes[0].rect;
-    expect(after.w / before.w).toBeGreaterThan(1.4);
-    expect(after.x + after.w / 2).toBeCloseTo(before.x + before.w / 2, 5);
-    expect(after.y + after.h / 2).toBeCloseTo(before.y + before.h / 2, 5);
+  it('L kadrajı iki el 0,5 sn durduktan sonra başlar (≈4,4 sn), L bozulunca biter (≈5,7 sn)', () => {
+    const framed = snaps.filter((s) => s.framed !== null).map((s) => s.t);
+    expect(framed[0]).toBeGreaterThan(4.3);
+    expect(framed[0]).toBeLessThan(4.5);
+    expect(framed.at(-1)!).toBeGreaterThan(5.6);
+    expect(framed.at(-1)!).toBeLessThan(5.8);
+    expect(at(4.0).rect).toEqual(at(3.73).rect); // beklerken kutu değişmez
   });
 
-  it('zoom öncesi ilk elin taşıma hareketi geri alınır', () => {
-    // 5,93'te sağ el üst şeritten tuttu (move), 6,02'de sol el geldi.
-    expect(kinds.right.some((k) => k.endsWith(':move'))).toBe(true);
-    const z = boxAt(6.02)!;
-    const before = boxAt(3.73)!;
-    // Zoom ilk karesinde kutu, sağ elin taşımasından değil başlangıç halinden ölçeklenir.
-    expect(z.x + z.w / 2).toBeCloseTo(before.x + before.w / 2, 5);
+  it('kadraj başlayınca kutu iki L köşesinin arasına oturur', () => {
+    const r = at(4.5).rect!;
+    expect(r.x).toBeGreaterThan(400);
+    expect(r.x).toBeLessThan(470);
+    expect(r.x + r.w).toBeGreaterThan(830);
+    expect(r.x + r.w).toBeLessThan(890);
+    expect(r.h).toBeGreaterThan(at(3.73).rect!.h); // tek satırdan yüksek
+  });
+
+  it('5,0-5,6 sn: eller yaklaşınca kutu küçülür, bitince son halinde kalır', () => {
+    const wide = at(4.9).rect!, narrow = at(5.6).rect!;
+    expect(narrow.w).toBeLessThan(wide.w * 0.6);
+    expect(narrow.h).toBeLessThan(wide.h);
+    expect(at(5.9).rect).toEqual(at(5.8).rect);
+  });
+
+  it('5,9-6,4 sn: sağ el üst kenardan, sol el içten tutunca zoom; kenar çekmesi geri alınır', () => {
+    // Kutu küçüldüğü için sağ elin tuttuğu nokta üst şerit değil üst kenar bandı.
+    expect(at(5.95).grabs.right).toBe('resize');
+    expect(at(6.1).grabs).toEqual({ left: 'zoom', right: 'zoom' });
+    const before = at(5.85).rect!, after = scene.boxes[0].rect;
+    expect(after.w / before.w).toBeGreaterThan(1.4);
+    expect(ctr(after).x).toBeCloseTo(ctr(before).x, 5);
+    expect(ctr(after).y).toBeCloseTo(ctr(before).y, 5);
   });
 });
 
@@ -251,5 +268,57 @@ describe('Sahne, tek elli eylemler', () => {
     s.apply([ev('pinchEnd', 'right', 655, 300, 1.3)]);
     expect(s.grabs.right).toBeUndefined();
     expect(s.boxes[0].rect.w).toBe(450);
+  });
+  it('kenar tutan elin yanına ikinci el 300 ms içinde içten gelirse zoom, kenar çekmesi geri alınır', () => {
+    const s = withBox();
+    s.apply([ev('pinchStart', 'right', 400, 195, 1), ev('pinchMove', 'right', 400, 175, 1.1)]); // üst kenar
+    expect(s.boxes[0].rect.y).toBe(180);
+    s.apply([ev('pinchStart', 'left', 300, 330, 1.2)]);
+    expect(s.grabs.right?.kind).toBe('zoom');
+    expect(s.boxes[0].rect).toEqual({ x: 200, y: 200, w: 400, h: 200 });
+  });
+
+  it('kenar tutan elin yanına ikinci el geç gelirse zoom olmaz', () => {
+    const s = withBox();
+    s.apply([ev('pinchStart', 'right', 400, 195, 1), ev('pinchStart', 'left', 300, 330, 1.5)]);
+    expect(s.grabs.right?.kind).toBe('resize');
+    expect(s.grabs.left?.kind).toBe('write');
+  });
+});
+
+describe('Sahne, L kadrajı olayları', () => {
+  const fe = (type: FrameEvent['type'], x: number, y: number, w: number, h: number, t: number): FrameEvent => ({
+    type,
+    rect: { x, y, w, h },
+    t,
+  });
+
+  it('kutu yokken kadraj yeni kutu açar; kadraj bitince kutu kalır', () => {
+    const s = new Scene({ ...config.scene });
+    s.applyFrame([fe('frameStart', 100, 100, 300, 200, 0)]);
+    expect(s.boxes).toHaveLength(1);
+    s.applyFrame([fe('frameMove', 120, 110, 260, 180, 0.1), fe('frameEnd', 120, 110, 260, 180, 0.2)]);
+    expect(s.boxes[0].rect).toEqual({ x: 120, y: 110, w: 260, h: 180 });
+    expect(s.framedBoxId).toBeNull();
+  });
+
+  it('en çok örtüşen kutuyu alır; hiçbiriyle örtüşmezse yeni kutu açar', () => {
+    const s = new Scene({ ...config.scene });
+    s.boxes = [
+      { id: 1, rect: { x: 0, y: 0, w: 200, h: 200 } },
+      { id: 2, rect: { x: 300, y: 0, w: 200, h: 200 } },
+    ];
+    s.applyFrame([fe('frameStart', 150, 50, 300, 100, 0)]); // 1 ile 50, 2 ile 150 genişlik örtüşür
+    expect(s.framedBoxId).toBe(2);
+    expect(s.box(1)!.rect).toEqual({ x: 0, y: 0, w: 200, h: 200 });
+    s.applyFrame([fe('frameEnd', 150, 50, 300, 100, 0.1), fe('frameStart', 700, 400, 200, 100, 1)]);
+    expect(s.boxes).toHaveLength(3);
+  });
+
+  it('kadraj en küçük boyuttan darsa kutu merkezi sabit en küçük boyutta kalır', () => {
+    const s = new Scene({ ...config.scene });
+    s.applyFrame([fe('frameStart', 400, 300, 20, 10, 0)]);
+    const { minWidthPx: w, minHeightPx: h } = config.scene;
+    expect(s.boxes[0].rect).toEqual({ x: 410 - w / 2, y: 305 - h / 2, w, h });
   });
 });

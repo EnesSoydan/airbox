@@ -8,11 +8,14 @@
 // | Kenar / köşe                      | tek | resize   |
 // | Üst şerit                         | tek | move     |
 // | İç                                | tek | write    | (Faz 4)
-// | Aynı kutu: ilk el içte (süresiz) ya da üst şeritte (300 ms), ikinci el içte/şeritte | iki | zoom |
+// | Aynı kutu: ilk el içte (süresiz) ya da şeritte/kenarda (300 ms), ikinci el içte/şeritte | iki | zoom |
 // | Aynı kutunun iki kenarı           | iki | iki ayrı resize, birbirini ezmez |
+//
+// L kadrajı (applyFrame): kadraj başlayınca kadrajla en çok örtüşen kutu seçilir; hiçbir kutuyla
+// örtüşmüyorsa yeni kutu açılır. Kadraj sürdükçe kutu kadrajı izler, bitince son halinde kalır.
 
 import type { SceneParams } from '../config';
-import type { GestureEvent, Handedness, Point } from '../types';
+import type { FrameEvent, GestureEvent, Handedness, Point } from '../types';
 import { center, hitTest, rectFromPoints, resizeRect, scaleRect, type Rect, type Region, type Sides } from './geometry';
 
 export type Box = { id: number; rect: Rect };
@@ -28,10 +31,15 @@ export type Grab =
 
 const other = (h: Handedness): Handedness => (h === 'left' ? 'right' : 'left');
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+const overlap = (a: Rect, b: Rect) =>
+  Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) *
+  Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
 export class Scene {
   boxes: Box[] = [];
   grabs: Partial<Record<Handedness, Grab>> = {};
+  /** L kadrajının yönettiği kutu. */
+  framedBoxId: number | null = null;
   private at: Partial<Record<Handedness, Point>> = {};
   private nextId = 1;
 
@@ -43,6 +51,27 @@ export class Scene {
       if (e.type === 'pinchStart') this.onStart(e);
       else if (e.type === 'pinchMove') this.onMove(e);
       else this.onEnd(e);
+    }
+  }
+
+  applyFrame(events: FrameEvent[]) {
+    for (const e of events) {
+      if (e.type === 'frameStart') {
+        let best: Box | null = null;
+        let bestArea = 0;
+        for (const b of this.boxes) {
+          const a = overlap(b.rect, e.rect);
+          if (a > bestArea) [best, bestArea] = [b, a];
+        }
+        if (!best) {
+          best = { id: this.nextId++, rect: this.fitMin(e.rect) };
+          this.boxes.push(best);
+        }
+        this.framedBoxId = best.id;
+      }
+      const box = this.framedBoxId === null ? undefined : this.box(this.framedBoxId);
+      if (box) box.rect = this.fitMin(e.rect);
+      if (e.type === 'frameEnd') this.framedBoxId = null;
     }
   }
 
@@ -77,17 +106,21 @@ export class Scene {
     // İkinci el: aynı kutunun içini/üst şeridini tutan ilk elin eylemini zoom'a çevir.
     // - İlk el içeriden tutuyorsa (write) süre sınırı yok: iki elle yazmak beklenen bir kullanım değil,
     //   iki el kutunun içindeyse niyet zoom. Faz 4: write'ın yarım çizgisi silinir.
-    // - İlk el taşıyorsa 300 ms: daha geç dönüşüm, taşınan kutuyu eski yerine zıplatırdı.
-    // - Kenar tutmaları zoom'a dönmez: iki el iki kenarı bağımsız çekebilsin.
+    // - İlk el taşıyor ya da kenar çekiyorsa 300 ms: daha geç dönüşüm, kutuyu eski haline zıplatırdı.
+    //   Kenar + iç (Faz 3b): kutu küçükken üst şerit dar, şeridi hedefleyen el kenar bandına düşebiliyor.
+    // - İkinci el kenardan tutarsa zoom olmaz: iki el iki kenarı bağımsız çekebilsin.
     const bodyGrab = (k: string) => k === 'move' || k === 'inside';
+    const quick = (k: string) => k === 'move' || k === 'resize';
     if (
       hit &&
       bodyGrab(hit.region.kind) &&
-      (mate?.kind === 'write' || (mate?.kind === 'move' && e.t - mate.t <= this.p.twoHandWindowSec)) &&
+      mate &&
+      (mate.kind === 'write' || (quick(mate.kind) && 't' in mate && e.t - mate.t <= this.p.twoHandWindowSec)) &&
+      'boxId' in mate &&
       mate.boxId === hit.box.id
     ) {
       const box = hit.box;
-      if (mate.kind === 'move') box.rect = { ...mate.startRect }; // taşımayı geri al
+      if (mate.kind === 'move' || mate.kind === 'resize') box.rect = { ...mate.startRect }; // ilk elin işini geri al
       const mateAt = this.at[other(e.hand)]!;
       const zoom: Grab = {
         kind: 'zoom',
@@ -149,6 +182,13 @@ export class Scene {
     if ((g.kind === 'create' || g.kind === 'zoom') && mate && 'boxId' in mate && mate.boxId === g.boxId) {
       this.grabs[other(e.hand)] = { kind: 'idle' };
     }
+  }
+
+  /** En küçük boyuttan küçükse merkezi sabit büyüt. */
+  private fitMin(r: Rect): Rect {
+    const w = Math.max(r.w, this.p.minWidthPx);
+    const h = Math.max(r.h, this.p.minHeightPx);
+    return { x: r.x + (r.w - w) / 2, y: r.y + (r.h - h) / 2, w, h };
   }
 
   /** Eller dikeyde yakınsa tek satırlık kutu, değilse eller iki köşe. */
