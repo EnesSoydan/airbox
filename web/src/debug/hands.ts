@@ -3,7 +3,8 @@
 
 import { computeFpsStats } from '../capture/fpsStats';
 import { runVideoFile, startCamera } from '../capture/source';
-import { config, type FrameParams, type InkParams, type OneEuroParams, type PinchParams } from '../config';
+import { config, type FrameParams, type InkParams, type OneEuroParams, type PinchParams, type RecognizeParams } from '../config';
+import { Recognition, type RecognizeAction } from '../recognize/session';
 import { FrameMachine } from '../gestures/frameMachine';
 import { HandGestures } from '../gestures/hands';
 import { Scene } from '../scene/scene';
@@ -42,6 +43,10 @@ const pinchParams: PinchParams = { ...config.pinch };
 const euroParams: OneEuroParams = { ...config.oneEuro };
 const frameParams: FrameParams = { ...config.frame };
 const inkParams: InkParams = { ...config.ink };
+const recogParams: RecognizeParams = { ...config.recognize };
+let recog = new Recognition(recogParams);
+/** Uçuştaki tanıma istekleri: seq → iptal. */
+const inflight = new Map<number, AbortController>();
 let gestures = new HandGestures(pinchParams, euroParams);
 let framer = new FrameMachine(frameParams, euroParams);
 let scene = new Scene({ ...config.scene }, inkParams);
@@ -50,6 +55,37 @@ const charts = {
   right: new SignalChart($<HTMLCanvasElement>('chartRight'), 'SAĞ'),
 };
 const eventLog: string[] = [];
+
+// Faz 5: tanıma servisine istek (Vite /recognize'ı server/app.py'ye yönlendirir).
+function runRecognize(actions: RecognizeAction[]) {
+  for (const a of actions) {
+    if (a.type === 'cancel') {
+      inflight.get(a.seq)?.abort();
+      inflight.delete(a.seq);
+    } else if (a.type === 'commit') {
+      eventLog.unshift(`kesinleşti: "${a.text}"  (adaylar: ${a.candidates.slice(0, 3).join(', ')})`);
+    } else {
+      const ctl = new AbortController();
+      inflight.set(a.seq, ctl);
+      const mine = recog; // sıfırlanırsa eski cevap yeni oturuma gitmesin
+      fetch('/recognize', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ lang: 'tr', strokes: a.strokes }),
+        signal: ctl.signal,
+      })
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+        .then((res: { candidates: string[]; ms: number }) => {
+          mine.onResult(a.boxId, a.seq, res.candidates);
+          $('recog').textContent = `${res.ms.toFixed(0)} ms: ${res.candidates.slice(0, 3).join(', ') || '(aday yok)'}`;
+        })
+        .catch((e: Error) => {
+          if (e.name !== 'AbortError') $('recog').textContent = `servis hatası: ${e.message} (server/app.py çalışıyor mu?)`;
+        })
+        .finally(() => inflight.delete(a.seq));
+    }
+  }
+}
 
 function logEvents(events: GestureEvent[], frameEvents: FrameEvent[]) {
   for (const e of frameEvents) {
@@ -98,6 +134,8 @@ function onFrame(v: HTMLVideoElement, t: number) {
   logEvents(events, frameEvents);
   scene.applyFrame(frameEvents);
   scene.apply(events);
+  runRecognize(recog.update(t, scene, { left: gestures.left.last.at, right: gestures.right.last.at }));
+  $('events').textContent = eventLog.slice(0, 8).join('\n');
   drawInk(ctx, scene, inkParams.resampleStepPx, inkParams.lineWidthPx);
   drawFrame(ctx, framer, t, frameParams.stableSec);
   $('lsig').textContent = (['left', 'right'] as const)
@@ -116,7 +154,7 @@ function onFrame(v: HTMLVideoElement, t: number) {
     charts[m.hand].push(m.last);
     charts[m.hand].draw(pinchParams);
   }
-  renderBoxes($('boxes'), scene, hovers, v.videoWidth, v.videoHeight, config.scene.moveStripPx, config.scene.edgeGrabPx, inkParams.buttonPx);
+  renderBoxes($('boxes'), scene, hovers, v.videoWidth, v.videoHeight, config.scene.moveStripPx, config.scene.edgeGrabPx, inkParams.buttonPx, (id) => recog.preview(id));
   times.push(t);
   while (times.length > 120) times.shift();
   const s = computeFpsStats(times, config.fps.windowSec, config.fps.dropFactor);
@@ -139,6 +177,9 @@ async function resetFor(name: string) {
   modelMs.length = 0;
   gestures = new HandGestures(pinchParams, euroParams);
   framer = new FrameMachine(frameParams, euroParams);
+  recog = new Recognition(recogParams);
+  for (const c of inflight.values()) c.abort();
+  inflight.clear();
   scene = new Scene({ ...config.scene }, inkParams);
   $('boxes').replaceChildren();
   charts.left.clear();
@@ -170,6 +211,9 @@ $('rec').addEventListener('click', () => {
   // Sahneyi ve durum makinelerini sıfırla: kayıt boş sahneden başlasın.
   gestures = new HandGestures(pinchParams, euroParams);
   framer = new FrameMachine(frameParams, euroParams);
+  recog = new Recognition(recogParams);
+  for (const c of inflight.values()) c.abort();
+  inflight.clear();
   scene = new Scene({ ...config.scene }, inkParams);
   frames = [];
   recording = true;
@@ -217,7 +261,8 @@ const knobs: Knob[] = [
   [frameParams, 'stableSec', 0, 1.5, 0.05],
   [frameParams, 'stablePx', 10, 120, 5],
   [inkParams, 'gain', 1, 3, 0.1],
-  [inkParams, 'tailAbove', 0.15, 0.3, 0.01],
+  [inkParams, 'penDownBelow', 0.1, 0.3, 0.01],
+  [inkParams, 'penUpAbove', 0.15, 0.4, 0.01],
   [inkParams, 'lineWidthPx', 2, 16, 1],
 ];
 const panel = $('knobs');
@@ -238,6 +283,10 @@ for (const [obj, key, min, max, step] of knobs) {
 $('copyParams').addEventListener('click', () =>
   navigator.clipboard.writeText(JSON.stringify({ pinch: pinchParams, oneEuro: euroParams, frame: frameParams, ink: inkParams }, null, 2)),
 );
+
+fetch('/recognize', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"lang":"tr","strokes":[]}' })
+  .then((r) => ($('recog').textContent = r.ok ? 'servis hazır' : `servis yok (HTTP ${r.status})`))
+  .catch(() => ($('recog').textContent = 'servis yok'));
 
 HandTracker.create().then((t) => {
   tracker = t;

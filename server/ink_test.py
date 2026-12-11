@@ -13,49 +13,7 @@ import glob
 import json
 import sys
 
-from winrt.windows.foundation import Point
-from winrt.windows.ui.input.inking import (
-    InkRecognitionTarget,
-    InkRecognizerContainer,
-    InkStrokeBuilder,
-    InkStrokeContainer,
-)
-
-DEFAULT_MATCH = ("Türk", "Turk")
-
-
-def pick_recognizer(container: InkRecognizerContainer, name: str | None):
-    recognizers = list(container.get_recognizers())
-    for r in recognizers:
-        if name and r.name == name:
-            return r
-        if not name and any(m in r.name for m in DEFAULT_MATCH):
-            return r
-    names = "\n  ".join(r.name for r in recognizers) or "(hiç yok)"
-    sys.exit(f"Tanıyıcı bulunamadı: {name or 'Türkçe'}\nKurulu olanlar:\n  {names}")
-
-
-def build_strokes(sample: dict) -> InkStrokeContainer:
-    builder = InkStrokeBuilder()
-    container = InkStrokeContainer()
-    for s in sample["strokes"]:
-        pts = [Point(p["x"], p["y"]) for p in s["points"]]
-        if len(pts) == 1:  # tek tıklık nokta ("i"nin noktası): çok kısa bir çizgi yap
-            pts.append(Point(pts[0].x + 0.5, pts[0].y + 0.5))
-        container.add_stroke(builder.create_stroke(pts))
-    return container
-
-
-async def recognize(recognizers: InkRecognizerContainer, strokes: InkStrokeContainer) -> list[str]:
-    results = await recognizers.recognize_async(strokes, InkRecognitionTarget.ALL)
-    # Her sonuç bir kelime parçasıdır; ilk adayları birleştirip ana adayı, ilk kelimenin
-    # adaylarıyla da alternatifleri üretiriz (Faz 0'da tek kelime yazıyoruz).
-    words = [list(r.get_text_candidates()) for r in results]
-    if not words:
-        return []
-    if len(words) == 1:
-        return words[0]
-    return [" ".join(w[0] for w in words)]
+from engines.windows_ink import RecognizerNotFound, WindowsInk
 
 
 async def main() -> None:
@@ -68,16 +26,17 @@ async def main() -> None:
     if not paths:
         sys.exit("Dosya bulunamadı.")
 
-    container = InkRecognizerContainer()
-    rec = pick_recognizer(container, args.recognizer)
-    container.set_default_recognizer(rec)
-    print(f"Tanıyıcı: {rec.name}\n")
+    try:
+        engine = WindowsInk(args.recognizer)
+    except RecognizerNotFound as e:
+        sys.exit(str(e))
+    print(f"Tanıyıcı: {engine.name}\n")
 
     top1 = top1_letters = 0
     for path in paths:
         with open(path, encoding="utf-8") as f:
             sample = json.load(f)
-        candidates = await recognize(container, build_strokes(sample))
+        candidates = await engine.recognize(sample["strokes"])
         expected = sample.get("expected", "?")
         hit = bool(candidates) and candidates[0] == expected
         # Harfler doğru, yalnızca büyük/küçük farkı var mı?

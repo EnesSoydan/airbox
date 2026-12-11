@@ -16,6 +16,7 @@ export function renderBoxes(
   moveStripPx: number,
   edgeGrabPx: number,
   buttonPx: number,
+  preview: (boxId: number) => string | null,
 ) {
   const marks: Mark[] = [];
   for (const at of hovers) {
@@ -42,6 +43,20 @@ export function renderBoxes(
       strip.className = 'strip';
       strip.style.height = pct(Math.min(moveStripPx, b.rect.h), b.rect.h);
       el.append(strip);
+      const pv = preview(b.id);
+      if (b.text || pv) {
+        const txt = document.createElement('div');
+        txt.className = 'text';
+        txt.style.top = pct(Math.min(moveStripPx, b.rect.h), b.rect.h);
+        txt.append(b.text);
+        if (pv) {
+          const ghost = document.createElement('span');
+          ghost.className = 'preview';
+          ghost.textContent = (b.text ? ' ' : '') + pv;
+          txt.append(ghost);
+        }
+        el.append(txt);
+      }
       const btns = buttonRects(b.rect, edgeGrabPx, moveStripPx, buttonPx);
       for (const action of ['undo', 'clear'] as const) {
         const r = btns[action];

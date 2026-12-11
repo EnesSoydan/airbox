@@ -19,13 +19,20 @@
 // Çapa kelimenin ilk çizgisinin başı; kalem gainResetSec'ten uzun kalkık kalınca ya da başka kutuda yenilenir.
 
 import type { InkParams, SceneParams } from '../config';
-import type { FrameEvent, GestureEvent, Handedness, Point } from '../types';
+import type { FrameEvent, GestureEvent, Handedness, Point, Stroke } from '../types';
 import { center, hitTest, rectFromPoints, resizeRect, scaleRect, type Rect, type Region, type Sides } from './geometry';
 import { newInk, Pen, scaleInk, toLocal, type Ink } from './ink';
 
-export type Box = { id: number; rect: Rect; ink: Ink };
+/** text: kesinleşmiş yazı (Faz 5); candidates: son kesinleştirmenin adayları, ilki text'in sonunda. */
+export type Box = { id: number; rect: Rect; ink: Ink; text: string; candidates: string[] };
 
-export const newBox = (id: number, rect: Rect): Box => ({ id, rect: { ...rect }, ink: newInk({ x: rect.x, y: rect.y }) });
+export const newBox = (id: number, rect: Rect): Box => ({
+  id,
+  rect: { ...rect },
+  ink: newInk({ x: rect.x, y: rect.y }),
+  text: '',
+  candidates: [],
+});
 
 export type Grab =
   | { kind: 'empty'; t: number; at: Point } // boşlukta tek el; ikinci eli bekliyor
@@ -177,18 +184,25 @@ export class Scene {
       if (!a || a.boxId !== hit.box.id || e.t - a.lastUp > this.ink.gainResetSec) {
         this.anchor = { boxId: hit.box.id, at: e.at, lastUp: e.t };
       }
-      const pen = new Pen(this.ink.tailAbove);
+      const pen = new Pen(this.ink.penDownBelow, this.ink.penUpAbove);
       this.grabs[e.hand] = { kind: 'write', ...base, pen };
-      hit.box.ink.live = pen.stroke;
       this.penAdd(hit.box, pen, e);
     }
   }
 
+  /** Kalem kalkınca biten çizgi kutuya eklenir; live her zaman kalemin şu anki çizgisi. */
   private penAdd(box: Box, pen: Pen, e: GestureEvent) {
     const a = this.anchor!.at;
     const g = this.ink.gain;
     const p = { x: a.x + (e.at.x - a.x) * g, y: a.y + (e.at.y - a.y) * g };
-    pen.add(toLocal(box.ink, p), e.t * 1000, e.ratio);
+    this.penDone(box, pen.add(toLocal(box.ink, p), e.t * 1000, e.ratio), e.t);
+    box.ink.live = pen.current;
+  }
+
+  private penDone(box: Box, stroke: Stroke | null, t: number) {
+    if (!stroke) return;
+    box.ink.strokes.push(stroke);
+    if (this.anchor) this.anchor.lastUp = t;
   }
 
   private onMove(e: GestureEvent) {
@@ -231,9 +245,8 @@ export class Scene {
 
     if (g.kind === 'write') {
       const box = this.box(g.boxId);
-      const stroke = g.pen.finish();
-      if (box && box.ink.live === stroke) {
-        if (stroke.points.length > 0) box.ink.strokes.push(stroke);
+      if (box) {
+        this.penDone(box, g.pen.finish(), e.t);
         box.ink.live = null;
       }
       if (this.anchor) this.anchor.lastUp = e.t;

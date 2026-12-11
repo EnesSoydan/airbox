@@ -67,6 +67,10 @@ function airboxDev(): Plugin {
 
 export default defineConfig({
   plugins: [airboxDev()],
+  server: {
+    // Faz 5: tanıma servisi (server/app.py). Aynı kökten gittiği için CORS gerekmez.
+    proxy: { '/recognize': 'http://127.0.0.1:8000' },
+  },
   build: {
     rollupOptions: {
       input: {

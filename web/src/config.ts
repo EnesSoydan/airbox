@@ -99,10 +99,15 @@ export const config = {
   /** Faz 4: yazma. Uzunluklar video pikseli. */
   ink: {
     /**
-     * Kuyruk kırpma: yazarken oran bunun üstüne çıkınca gelen noktalar bekletilir. Kalem kalkarsa silinir,
-     * oran geri inerse çizgiye eklenir. pinch.startBelow ile aynı: tutmanın başladığı orana dönüş "hâlâ basılı".
+     * Kalem (yalnızca yazarken; kutu işlemleri pinch eşikleriyle kalır). Kamerada yarım açılan elle kalem
+     * kalkmıyordu: tutma 0,30'da bittiği için harfler birbirine bağlanıyordu.
+     * - Oran penUpAbove'u aşınca kalem kalkar; tutma sürse de çizilmez.
+     * - Aynı tutmada kalem, oran penDownBelow'un altına inince yeniden iner.
+     * - Kuyruk kırpma: oran penDownBelow'un üstündeki noktalar bekletilir. Oran geri inerse çizgiye eklenir,
+     *   kalem kalkarsa atılır. Böylece tutmanın başındaki kapanma kareleri de çizginin başı olur.
      */
-    tailAbove: 0.25,
+    penDownBelow: 0.18,
+    penUpAbove: 0.25,
     /** Çizgi bu aralıkla eşit noktalara bölünür (çizim ve tanıyıcı için). */
     resampleStepPx: 4,
     /** Kazanç: mürekkep = çapa + (el − çapa) × kazanç. 1: el nereye, mürekkep oraya. */
@@ -114,8 +119,18 @@ export const config = {
     /** Üst şeritteki geri al / sil düğmelerinin kenar uzunluğu. Şeridin kenar bandından aşağı kalan 40 px'e sığar. */
     buttonPx: 36,
   },
+  /** Faz 5: metne çevirme. Süreler saniye. */
+  recognize: {
+    /** Kalem kalktıktan bu kadar sonra önizleme isteği gider (yeni çizgi başlamazsa). */
+    previewDelaySec: 0.4,
+    /** Yazan el kutunun dışında ya da görünmez bu kadar kalırsa yazı kesinleşir. */
+    commitAwaySec: 0.6,
+    /** "Kutunun dışında": kutu kenarından bu kadar uzakta (kenar bandı içi sayılmaz). */
+    commitMarginPx: 20,
+  },
 } as const;
 
+export type RecognizeParams = { -readonly [K in keyof typeof config.recognize]: number };
 export type InkParams = { -readonly [K in keyof typeof config.ink]: number };
 export type FrameParams = { -readonly [K in keyof typeof config.frame]: number };
 export type SceneParams = { -readonly [K in keyof typeof config.scene]: number };

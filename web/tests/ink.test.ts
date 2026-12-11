@@ -64,21 +64,69 @@ describe('Yeniden örnekleme', () => {
 });
 
 describe('Kalem ve kuyruk kırpma', () => {
-  it('oran tailAbove\'u aşınca gelen noktalar kalem kalkarsa atılır', () => {
-    const pen = new Pen(0.25);
+  const xs = (st: { points: { x: number }[] } | null) => st?.points.map((p) => p.x);
+
+  it('oran penDownBelow\'u aşınca gelen noktalar kalem kalkarsa atılır', () => {
+    const pen = new Pen(0.18, 0.25);
     pen.add({ x: 0, y: 0 }, 0, 0.1);
-    pen.add({ x: 10, y: 0 }, 66, 0.2);
-    pen.add({ x: 20, y: 5 }, 133, 0.27); // parmaklar açılıyor
-    pen.add({ x: 25, y: 15 }, 200, 0.29);
-    expect(pen.finish().points.map((p) => p.x)).toEqual([0, 10]);
+    pen.add({ x: 10, y: 0 }, 66, 0.15);
+    pen.add({ x: 20, y: 5 }, 133, 0.22); // parmaklar açılıyor
+    expect(xs(pen.add({ x: 25, y: 15 }, 200, 0.27))).toEqual([0, 10]); // 0,25'i aştı: kalem kalktı
+    expect(pen.finish()).toBeNull();
   });
 
   it('oran geri inerse bekleyen noktalar çizgiye eklenir', () => {
-    const pen = new Pen(0.25);
+    const pen = new Pen(0.18, 0.25);
     pen.add({ x: 0, y: 0 }, 0, 0.1);
-    pen.add({ x: 10, y: 0 }, 66, 0.27);
-    pen.add({ x: 20, y: 0 }, 133, 0.2);
-    expect(pen.finish().points.map((p) => p.x)).toEqual([0, 10, 20]);
+    pen.add({ x: 10, y: 0 }, 66, 0.22);
+    pen.add({ x: 20, y: 0 }, 133, 0.15);
+    expect(xs(pen.finish())).toEqual([0, 10, 20]);
+  });
+
+  it('tutma başındaki kapanma kareleri (0,18-0,25) oran inince çizginin başı olur', () => {
+    const pen = new Pen(0.18, 0.25);
+    pen.add({ x: 0, y: 0 }, 0, 0.24);
+    pen.add({ x: 10, y: 0 }, 66, 0.2);
+    pen.add({ x: 20, y: 0 }, 133, 0.12);
+    expect(xs(pen.finish())).toEqual([0, 10, 20]);
+  });
+
+  it('aynı tutmada yarım açılan el yazmaz, kesin sıkınca yeni çizgi başlar (harfler bağlanmaz)', () => {
+    const pen = new Pen(0.18, 0.25);
+    pen.add({ x: 0, y: 0 }, 0, 0.1);
+    pen.add({ x: 10, y: 0 }, 66, 0.12);
+    const first = pen.add({ x: 20, y: 0 }, 133, 0.27); // kalkış
+    expect(xs(first)).toEqual([0, 10]);
+    pen.add({ x: 40, y: 0 }, 200, 0.22); // yarım açık, sonraki harfe gidiyor
+    pen.add({ x: 60, y: 0 }, 266, 0.2);
+    expect(pen.current).toBeNull();
+    pen.add({ x: 70, y: 0 }, 333, 0.15); // yeniden iniş
+    pen.add({ x: 80, y: 0 }, 400, 0.1);
+    expect(xs(pen.finish())).toEqual([70, 80]);
+  });
+
+  it('hiç kesin sıkılmayan kısa dokunuş çizgi bırakmaz', () => {
+    const pen = new Pen(0.18, 0.25);
+    for (const r of [0.21, 0.2, 0.21]) pen.add({ x: 0, y: 0 }, 0, r);
+    expect(pen.add({ x: 0, y: 0 }, 0, 0.29)).toBeNull();
+    expect(pen.finish()).toBeNull();
+  });
+});
+
+describe('Sahnede kalem', () => {
+  it('tek tutmada yarım açıp sonraki harfe geçmek iki ayrı çizgi yapar', () => {
+    const s = withBox();
+    s.apply([ev('pinchStart', 'left', 300, 330, 1), ev('pinchMove', 'left', 320, 330, 1.07)]);
+    s.apply([ev('pinchMove', 'left', 330, 330, 1.13, 0.27), ev('pinchMove', 'left', 360, 330, 1.2, 0.22)]);
+    expect(s.boxes[0].ink.strokes).toHaveLength(1);
+    expect(s.boxes[0].ink.live).toBeNull();
+    s.apply([ev('pinchMove', 'left', 370, 330, 1.27, 0.12), ev('pinchMove', 'left', 390, 330, 1.33)]);
+    s.apply([ev('pinchEnd', 'left', 390, 330, 1.4, 0.4)]);
+    const ink = s.boxes[0].ink;
+    expect(ink.strokes.map((st) => st.points.map((p) => toScreen(ink, p).x))).toEqual([
+      [300, 320],
+      [370, 390],
+    ]);
   });
 });
 
@@ -210,8 +258,8 @@ describe('Kayıtlar: yazma kuralları eski davranışı bozmaz', () => {
 });
 
 describe('Kamera kaydı: "merhaba" (hands-camera-2026-12-11T21-32-44-853Z)', () => {
-  // Kutu L ile açıldı. 6,96'da kazara kısa bir dokunuş, 8,2-18,8 m e r h a b a, 21,5'te ↶ ile son "a" geri alındı,
-  // 22,8'de yeniden yazıldı, 26'da zoom.
+  // Kutu L ile açıldı. 6,96'da kazara kısa bir dokunuş (oran 0,20-0,29, kesin sıkılmadı: çizgi bırakmaz),
+  // 8,2-18,8 m e r h a b a, 21,5'te ↶ ile son "a" geri alındı, 22,8'de yeniden yazıldı, 26'da zoom.
   const rec = loadRecording('hands-camera-2026-12-11T21-32-44-853Z.json');
   const ratios = new Map<number, number>();
   const strokeCounts: { t: number; n: number }[] = [];
@@ -222,7 +270,7 @@ describe('Kamera kaydı: "merhaba" (hands-camera-2026-12-11T21-32-44-853Z)', () 
     strokeCounts.push({ t, n: scene.boxes[0]?.ink.strokes.length ?? 0 });
   });
   const box = scene.boxes[0];
-  const letters = box.ink.strokes.slice(1); // ilki kazara dokunuş
+  const letters = box.ink.strokes;
   const at = (t: number) => strokeCounts.reduce((a, b) => (Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a)).n;
 
   it('kutu L kadrajıyla açıldı, tek kutu', () => {
@@ -230,30 +278,29 @@ describe('Kamera kaydı: "merhaba" (hands-camera-2026-12-11T21-32-44-853Z)', () 
     expect(scene.boxes).toHaveLength(1);
   });
 
-  it('her harf ayrı çizgi: kazara dokunuş + 7 harf, harfler arasında bağlantı yok', () => {
-    expect(box.ink.strokes).toHaveLength(8);
-    expect(box.ink.strokes[0].points.length).toBeLessThan(5);
+  it('her harf ayrı çizgi: 7 harf, kazara dokunuş yok, harfler arasında bağlantı yok', () => {
+    expect(box.ink.strokes).toHaveLength(7);
     // Harfler soldan sağa: her harfin başı bir öncekinin başından sağda.
     const startX = letters.map((s) => Math.min(...s.points.map((p) => p.x)));
     for (let i = 1; i < startX.length; i++) expect(startX[i], `harf ${i}`).toBeGreaterThan(startX[i - 1]);
   });
 
   it('↶ son çizgiyi siler, yeniden yazılan "a" yerine gelir', () => {
-    expect(at(19.5)).toBe(8);
-    expect(at(22)).toBe(7);
-    expect(at(25)).toBe(8);
+    expect(at(19.5)).toBe(7);
+    expect(at(22)).toBe(6);
+    expect(at(25)).toBe(7);
   });
 
-  it('kuyruk kırpılır: her çizgi kalem basılıyken (oran ≤ tailAbove) görülen bir karede biter', () => {
+  it('kuyruk kırpılır: her çizgi kalem kesin basılıyken (oran ≤ penDownBelow) görülen bir karede biter', () => {
     for (const s of box.ink.strokes) {
       const last = s.points.at(-1)!;
-      expect(ratios.get(Math.round(last.t))!, `${(last.t / 1000).toFixed(2)} sn`).toBeLessThanOrEqual(config.ink.tailAbove);
+      expect(ratios.get(Math.round(last.t))!, `${(last.t / 1000).toFixed(2)} sn`).toBeLessThanOrEqual(config.ink.penDownBelow);
     }
   });
 
   it('26 sn: yazarken ikinci el gelince zoom; yarım çizgi yok, yazı kutuyla büyür', () => {
     expect(box.ink.live).toBeNull();
-    expect(at(27.5)).toBe(8);
+    expect(at(27.5)).toBe(7);
     expect(box.ink.scale).toBeGreaterThan(1.5);
   });
 });

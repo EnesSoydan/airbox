@@ -38,31 +38,50 @@ export function scaleInk(start: { origin: Point; scale: number }, about: Point, 
 type TimedPoint = { x: number; y: number; t: number };
 
 /**
- * Kalem: bir tutmanın noktalarını çizgiye çevirir.
- * Kuyruk kırpma: oran tailAbove'u aşınca gelen noktalar bekletilir (pending).
- * Oran geri inerse bekleyenler çizgiye eklenir, kalem kalkarsa atılır.
+ * Kalem: bir yazma tutmasının noktalarını çizgilere çevirir. Bir tutmada birden çok çizgi olabilir.
+ * - Kalem tutma başında iner.
+ * - Oran upAbove'u aşınca kalkar: bekleyen noktalar atılır, çizgi biter. Tutma sürse de çizilmez.
+ * - Kalkıkken oran downBelow'un altına inince yeniden iner, yeni çizgi başlar.
+ * - Kuyruk kırpma: basılıyken oran downBelow'un üstündeki noktalar bekletilir. Oran geri inerse
+ *   çizgiye eklenir, kalem kalkarsa atılır.
  */
 export class Pen {
-  readonly stroke: Stroke = { points: [] };
+  /** Kalem basılıyken çizilen çizgi; kalkıkken null. */
+  current: Stroke | null = { points: [] };
   private pending: TimedPoint[] = [];
 
-  constructor(private tailAbove: number) {}
+  constructor(
+    private downBelow: number,
+    private upAbove: number,
+  ) {}
 
-  /** p: mürekkep uzayında nokta, tMs: milisaniye, ratio: yoksa basılı sayılır. */
-  add(p: Point, tMs: number, ratio?: number) {
+  /** p: mürekkep uzayında nokta, tMs: milisaniye, ratio: yoksa basılı sayılır. Kalem kalktıysa biten çizgiyi döndürür. */
+  add(p: Point, tMs: number, ratio?: number): Stroke | null {
     const pt = { x: p.x, y: p.y, t: tMs };
-    if (ratio !== undefined && ratio > this.tailAbove) {
-      this.pending.push(pt);
-      return;
+    if (!this.current) {
+      if (ratio === undefined || ratio < this.downBelow) this.current = { points: [pt] };
+      return null;
     }
-    this.stroke.points.push(...this.pending, pt);
+    if (ratio !== undefined && ratio > this.upAbove) return this.lift();
+    if (ratio !== undefined && ratio > this.downBelow) {
+      this.pending.push(pt);
+      return null;
+    }
+    this.current.points.push(...this.pending, pt);
     this.pending = [];
+    return null;
   }
 
-  /** Kalem kalktı: bekleyen kuyruk atılır. */
-  finish(): Stroke {
+  /** Tutma bitti: kalem kalkar. Biten çizgi (boşsa null). */
+  finish(): Stroke | null {
+    return this.lift();
+  }
+
+  private lift(): Stroke | null {
+    const s = this.current;
+    this.current = null;
     this.pending = [];
-    return this.stroke;
+    return s && s.points.length > 0 ? s : null;
   }
 }
 

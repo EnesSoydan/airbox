@@ -32,6 +32,9 @@
       .box .btn { position: absolute; box-sizing: border-box; display: flex; align-items: center; justify-content: center;
         border: 2px solid rgba(255,255,255,0.8); border-radius: 6px; color: #fff; font: bold 18px system-ui; }
       .box .btn.near { background: rgba(255,214,0,0.6); }
+      .box .text { position: absolute; left: 8px; right: 8px; color: #fff; font: 600 28px system-ui;
+        text-shadow: 0 1px 3px #000; white-space: nowrap; overflow: hidden; pointer-events: none; }
+      .box .text .preview { opacity: 0.45; }
       .stage canvas { position: absolute; inset: 0; background: transparent; border: 0; pointer-events: none; }
     </style>
   </head>
@@ -53,6 +56,7 @@
       <span>Eller: <b id="count">–</b></span>
       <span>Süre: <b id="time">–</b></span>
       <span>L: <b id="lsig">–</b></span>
+      <span>Tanıma: <b id="recog">–</b></span>
     </div>
     <div class="layout">
       <div class="stage">

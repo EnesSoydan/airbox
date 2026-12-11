@@ -5,9 +5,16 @@ import { FrameMachine } from '../src/gestures/frameMachine';
 import { HandGestures } from '../src/gestures/hands';
 import type { Rect } from '../src/scene/geometry';
 import { newBox, Scene } from '../src/scene/scene';
-import type { FrameEvent, GestureEvent, HandRecording } from '../src/types';
+import type { FrameEvent, GestureEvent, Handedness, HandRecording, Point } from '../src/types';
 
-export type Snapshot = { t: number; events: GestureEvent[]; frameEvents: FrameEvent[]; scene: Scene };
+export type Snapshot = {
+  t: number;
+  events: GestureEvent[];
+  frameEvents: FrameEvent[];
+  scene: Scene;
+  /** Her elin tutma noktası (pinch yapmasa da); el görünmüyorsa null. */
+  hands: Record<Handedness, Point | null>;
+};
 
 export type ReplayOptions = {
   /** Bu saniyeden önceki kareleri atla. O anda hiçbir el tutuyor olmamalı. */
@@ -28,7 +35,7 @@ export function replay(rec: HandRecording, onFrame?: (s: Snapshot) => void, opts
     const events = gestures.update(f);
     scene.applyFrame(frameEvents);
     scene.apply(events);
-    onFrame?.({ t: f.t, events, frameEvents, scene });
+    onFrame?.({ t: f.t, events, frameEvents, scene, hands: { left: gestures.left.last.at, right: gestures.right.last.at } });
   }
   return scene;
 }
