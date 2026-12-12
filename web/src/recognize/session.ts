@@ -33,6 +33,11 @@ type BoxState = {
 export class Recognition {
   private boxes = new Map<number, BoxState>();
   private seq = 0;
+  /**
+   * Aday gelmese de kesinleştir (Faz 6 veri toplama): tek harfte Windows Ink çoğu zaman boş döner.
+   * Açıkken boş cevapta yazı değişmez, mürekkep silinir ve boş adaylı 'commit' çıkar. Eşik değil, kip.
+   */
+  commitEmpty = false;
 
   constructor(private p: RecognizeParams) {}
 
@@ -118,7 +123,11 @@ export class Recognition {
         out.push({ type: 'commit', boxId: box.id, text: candidates[0], candidates, strokes });
         box.ink.strokes = [];
       }
-      // Aday yoksa mürekkep kalır; el geri gelip düzeltebilir.
+      else if (this.commitEmpty) {
+        out.push({ type: 'commit', boxId: box.id, text: '', candidates: [], strokes });
+        box.ink.strokes = [];
+      }
+      // Aday yoksa (ve commitEmpty kapalıysa) mürekkep kalır; el geri gelip düzeltebilir.
       s.writer = null;
       s.awaySince = null;
       return;

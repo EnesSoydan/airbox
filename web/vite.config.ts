@@ -1,7 +1,8 @@
 /// <reference types="vitest/config" />
-import { cpSync, createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, createReadStream, existsSync, mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
+import { DIR_RE, FILE_RE } from './src/recognize/collect';
 
 const samplesDir = resolve(__dirname, '..', 'samples');
 const fixturesDir = resolve(__dirname, 'tests', 'fixtures');
@@ -95,6 +96,50 @@ function airboxDev(): Plugin {
           });
           res.end(`docs/olcumler/${b.name}.md, samples/air/${b.name}/`);
         });
+      });
+
+      // Faz 6 veri toplama: her örnek ayrı dosya, samples/air/collect/<gün>/<oturum>/ (git'e girmez).
+      const airDir = resolve(samplesDir, 'air');
+      const readBody = (req: import('node:http').IncomingMessage) =>
+        new Promise<string>((ok) => {
+          let body = '';
+          req.on('data', (c) => (body += c));
+          req.on('end', () => ok(body));
+        });
+      server.middlewares.use('/__collect', async (req, res) => {
+        // GET /__collect/stats: gün gün harf ve kelime örneği sayısı
+        if (req.method === 'GET' && req.url === '/stats') {
+          const days: Record<string, { letter: number; word: number }> = {};
+          const root = resolve(airDir, 'collect');
+          if (existsSync(root))
+            for (const day of readdirSync(root))
+              for (const sess of readdirSync(resolve(root, day))) {
+                const mode = sess.endsWith('-letter') ? 'letter' : 'word';
+                const n = readdirSync(resolve(root, day, sess)).filter((f) => f.endsWith('.json')).length;
+                (days[day] ??= { letter: 0, word: 0 })[mode] += n;
+              }
+          res.setHeader('content-type', 'application/json');
+          return res.end(JSON.stringify(days));
+        }
+        if (req.method !== 'POST' || (req.url !== '/' && req.url !== '/delete')) {
+          res.statusCode = 405;
+          return res.end();
+        }
+        const b = JSON.parse(await readBody(req)) as { dir: string; file: string; sample?: unknown };
+        if (!DIR_RE.test(b.dir) || !FILE_RE.test(b.file)) {
+          res.statusCode = 400;
+          return res.end('geçersiz yol');
+        }
+        const dir = resolve(airDir, b.dir);
+        if (req.url === '/delete') {
+          // rmSync({ force: true }) Node 24 / Windows'ta Türkçe harfli adı sessizce silmiyor; unlinkSync siliyor.
+          const f = resolve(dir, b.file);
+          if (existsSync(f)) unlinkSync(f);
+          return res.end('silindi');
+        }
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(resolve(dir, b.file), JSON.stringify(b.sample));
+        res.end(`samples/air/${b.dir}/${b.file}`);
       });
     },
   };

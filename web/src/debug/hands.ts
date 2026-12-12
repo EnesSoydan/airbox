@@ -4,6 +4,7 @@
 import { computeFpsStats } from '../capture/fpsStats';
 import { runVideoFile, startCamera } from '../capture/source';
 import { config, type FrameParams, type InkParams, type OneEuroParams, type PinchParams, type RecognizeParams } from '../config';
+import { Collect, dayAndSession, sampleFile, type CollectMode } from '../recognize/collect';
 import { Measure } from '../recognize/measure';
 import { trLower } from '../recognize/metrics';
 import { Recognition, type RecognizeAction } from '../recognize/session';
@@ -67,6 +68,7 @@ function runRecognize(actions: RecognizeAction[]) {
     } else if (a.type === 'commit') {
       eventLog.unshift(`kesinleşti: "${a.text}"  (adaylar: ${a.candidates.slice(0, 3).join(', ')})`);
       if (measure && !measure.done) onMeasureCommit(a.boxId, a.candidates, a.strokes);
+      else if (collect && !collect.done) void onCollectCommit(a.boxId, a.candidates, a.strokes);
     } else {
       const ctl = new AbortController();
       inflight.set(a.seq, ctl);
@@ -137,6 +139,7 @@ function onFrame(v: HTMLVideoElement, t: number) {
   logEvents(events, frameEvents);
   scene.applyFrame(frameEvents);
   scene.apply(events);
+  recog.commitEmpty = !!collect && !collect.done;
   runRecognize(recog.update(t, scene, { left: gestures.left.last.at, right: gestures.right.last.at }));
   $('events').textContent = eventLog.slice(0, 8).join('\n');
   drawInk(ctx, scene, inkParams.resampleStepPx, inkParams.lineWidthPx);
@@ -273,6 +276,7 @@ function onMeasureCommit(boxId: number, candidates: string[], strokes: import('.
   showMeasure();
 }
 $('mStart').addEventListener('click', () => {
+  stopCollect();
   measure = new Measure();
   $('mLast').textContent = '';
   showMeasure();
@@ -301,6 +305,76 @@ $('mSave').addEventListener('click', async () => {
   });
   status(res.ok ? `ölçüm yazıldı: ${await res.text()}` : `ölçüm yazılamadı: ${res.status}`);
 });
+
+// Faz 6 veri toplama: harf ya da kelime gösterilir, her kesinleştirme hemen samples/air/collect/ altına yazılır.
+let collect: Collect | null = null;
+function clearBox(boxId: number) {
+  const box = scene.box(boxId);
+  if (box) Object.assign(box, { text: '', candidates: [], wordStart: 0, chosen: 0 });
+}
+function showCollect() {
+  const c = collect;
+  const word = c?.current ?? (c ? 'bitti' : '–');
+  $('cWord').textContent = word;
+  if (!measure || measure.done) $('target').textContent = c && !c.done ? `yaz: ${word}` : '';
+  $('cProg').textContent = c ? `${c.progress} (${c.samples.length} örnek)` : '';
+  $<HTMLButtonElement>('cSkip').disabled = !c || c.done;
+  $<HTMLButtonElement>('cUndo').disabled = !c || c.samples.length === 0;
+  $<HTMLButtonElement>('cStop').disabled = !c;
+}
+async function showCollectStats() {
+  const res = await fetch('/__collect/stats').catch(() => null);
+  if (!res?.ok) return;
+  const days = (await res.json()) as Record<string, { letter: number; word: number }>;
+  const rows = Object.entries(days).sort(([a], [b]) => a.localeCompare(b));
+  $('cStats').textContent = rows.length
+    ? `Toplanan (${rows.length} gün): ` + rows.map(([d, n]) => `${d}: ${n.letter} harf, ${n.word} kelime`).join(' · ')
+    : 'Henüz toplanan örnek yok.';
+}
+async function postCollect(path: '' | '/delete', body: object) {
+  const res = await fetch(`/__collect${path}`, { method: 'POST', body: JSON.stringify(body) }).catch(() => null);
+  if (!res?.ok) status(`örnek ${path ? 'silinemedi' : 'yazılamadı'}: ${res?.status ?? 'bağlantı yok'}`);
+  void showCollectStats();
+}
+async function onCollectCommit(boxId: number, candidates: string[], strokes: import('../types').Stroke[]) {
+  const c = collect!;
+  const meta = { fps: Math.round(lastFps * 10) / 10, source, penDownBelow: inkParams.penDownBelow, penUpAbove: inkParams.penUpAbove };
+  const s = c.commit(candidates, strokes, meta);
+  clearBox(boxId);
+  showCollect();
+  if (!s) return;
+  $('cLast').textContent = `kaydedildi: ${s.expected} (${s.strokes.length} çizgi) · Windows Ink: ${candidates.slice(0, 3).join(', ') || '(aday yok)'}`;
+  await postCollect('', { dir: c.dir, file: sampleFile(s), sample: s });
+}
+function startCollect(mode: CollectMode) {
+  measure = null;
+  showMeasure();
+  const { day, session } = dayAndSession(new Date());
+  collect = new Collect(mode, day, session, Math.random);
+  $('cLast').textContent = '';
+  showCollect();
+}
+function stopCollect() {
+  collect = null;
+  showCollect();
+}
+$('cLetters').addEventListener('click', () => startCollect('letter'));
+$('cWords').addEventListener('click', () => startCollect('word'));
+$('cSkip').addEventListener('click', () => {
+  collect?.skip();
+  showCollect();
+});
+$('cUndo').addEventListener('click', () => {
+  const c = collect;
+  const s = c?.undo();
+  if (c && s) {
+    $('cLast').textContent = `silindi: ${s.expected}`;
+    void postCollect('/delete', { dir: c.dir, file: sampleFile(s) });
+  }
+  showCollect();
+});
+$('cStop').addEventListener('click', stopCollect);
+void showCollectStats();
 
 // Eşik kaydırıcıları. [nesne, anahtar, en az, en çok, adım]
 type Knob = [PinchParams | OneEuroParams | FrameParams | InkParams, string, number, number, number];
