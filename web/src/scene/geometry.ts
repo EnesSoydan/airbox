@@ -12,6 +12,7 @@ export type Region =
   | { kind: 'resize'; sides: Sides }
   | { kind: 'move' }
   | { kind: 'button'; action: 'undo' | 'clear' }
+  | { kind: 'candidate'; index: number }
   | { kind: 'inside' };
 
 /** İki noktayı köşe kabul eden dikdörtgen. */
@@ -25,7 +26,15 @@ export const center = (r: Rect): Point => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 
  * p kutunun neresinde? edgeGrab: kenarın toplam tutma kalınlığı (iki yana yarısı).
  * Kenar bandı kutunun biraz dışına da taşar; havada kenarı ıskalamak kolay olmasın.
  */
-export function hitTest(r: Rect, p: Point, edgeGrab: number, moveStrip: number, buttonPx = 0): Region | null {
+export function hitTest(
+  r: Rect,
+  p: Point,
+  edgeGrab: number,
+  moveStrip: number,
+  buttonPx = 0,
+  candidates = 0,
+  candidatePx = 0,
+): Region | null {
   const half = edgeGrab / 2;
   const right = r.x + r.w;
   const bottom = r.y + r.h;
@@ -50,6 +59,11 @@ export function hitTest(r: Rect, p: Point, edgeGrab: number, moveStrip: number, 
       if (q && p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h) return { kind: 'button', action };
     }
     return { kind: 'move' };
+  }
+  const c = candidateRects(r, edgeGrab, moveStrip, candidates, candidatePx);
+  for (let i = 0; i < c.length; i++) {
+    const q = c[i];
+    if (p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h) return { kind: 'candidate', index: i };
   }
   return { kind: 'inside' };
 }
@@ -102,4 +116,16 @@ export function buttonRects(r: Rect, edgeGrab: number, moveStrip: number, size: 
   const clear = { x: r.x + r.w - half - size, y, w: size, h: size };
   const undo = { x: clear.x - size, y, w: size, h: size };
   return { undo, clear };
+}
+
+/**
+ * Aday düğmeleri: kutunun altında, alt kenar bandının hemen üstünde, eşit genişlikte yan yana.
+ * Kutu, taşıma şeridi ile düğmeler arasında yazıya yer kalmayacak kadar alçaksa yok.
+ */
+export function candidateRects(r: Rect, edgeGrab: number, moveStrip: number, count: number, h: number): Rect[] {
+  const half = edgeGrab / 2;
+  if (count <= 0 || h <= 0 || r.h < moveStrip + h + half + h) return [];
+  const w = (r.w - 2 * half) / count;
+  const y = r.y + r.h - half - h;
+  return Array.from({ length: count }, (_, i) => ({ x: r.x + half + i * w, y, w, h }));
 }

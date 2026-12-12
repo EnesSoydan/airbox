@@ -10,6 +10,7 @@
 //   Kesinleşince ilk aday kutunun yazısına eklenir, mürekkep silinir.
 
 import type { RecognizeParams } from '../config';
+import { cleanCandidates } from './candidates';
 import type { Box, Scene } from '../scene/scene';
 import type { Handedness, Point, Stroke } from '../types';
 
@@ -49,7 +50,7 @@ export class Recognition {
   onResult(boxId: number, seq: number, candidates: string[]) {
     const s = this.boxes.get(boxId);
     if (!s?.inflight || s.inflight.seq !== seq) return; // iptal edilmiş ya da eski istek
-    s.preview = { version: s.inflight.version, candidates };
+    s.preview = { version: s.inflight.version, candidates: cleanCandidates(candidates) };
     s.inflight = null;
   }
 
@@ -110,8 +111,10 @@ export class Recognition {
     if (committing && fresh) {
       const candidates = s.preview!.candidates;
       if (candidates.length > 0) {
+        box.wordStart = box.text ? box.text.length + 1 : 0;
         box.text = box.text ? `${box.text} ${candidates[0]}` : candidates[0];
         box.candidates = candidates;
+        box.chosen = 0;
         out.push({ type: 'commit', boxId: box.id, text: candidates[0], candidates, strokes });
         box.ink.strokes = [];
       }

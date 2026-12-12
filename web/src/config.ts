@@ -71,6 +71,9 @@ export const config = {
     /** Kutunun en küçük boyutu; yeni kutu bundan küçük bırakılırsa silinir. */
     minWidthPx: 80,
     minHeightPx: 60,
+    /** Faz 5b: kesinleştirmeden sonra kutunun altında gösterilen aday sayısı ve düğme yüksekliği. */
+    candidateCount: 3,
+    candidatePx: 40,
   },
   /**
    * Faz 3b: L kadrajı. Oranlar el boyuna göre, açılar derece.

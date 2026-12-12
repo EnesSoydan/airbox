@@ -61,6 +61,41 @@ function airboxDev(): Plugin {
           res.end(`tests/fixtures/${name}`);
         });
       });
+
+      // Faz 5 ölçümü: özet docs/olcumler/ altına (git'e girer), çizgiler samples/air/ altına (girmez, Faz 6 verisi).
+      server.middlewares.use('/__measure', (req, res) => {
+        if (req.method !== 'POST') {
+          res.statusCode = 405;
+          return res.end();
+        }
+        let body = '';
+        req.on('data', (c) => (body += c));
+        req.on('end', () => {
+          type Body = {
+            name: string;
+            markdown: string;
+            trials: { expected: string; candidates: string[]; skipped?: boolean; strokes: unknown[] }[];
+          };
+          const b = JSON.parse(body) as Body;
+          if (!/^[\w.-]+$/.test(b.name)) {
+            res.statusCode = 400;
+            return res.end('geçersiz ad');
+          }
+          const docs = resolve(__dirname, '..', 'docs', 'olcumler');
+          const air = resolve(__dirname, '..', 'samples', 'air', b.name);
+          mkdirSync(docs, { recursive: true });
+          mkdirSync(air, { recursive: true });
+          writeFileSync(resolve(docs, `${b.name}.md`), b.markdown);
+          const light = b.trials.map(({ strokes: _s, ...t }) => t);
+          writeFileSync(resolve(docs, `${b.name}.json`), JSON.stringify(light, null, 2));
+          b.trials.forEach((t, i) => {
+            if (t.skipped) return;
+            const sample = { lang: 'tr', expected: t.expected, strokes: t.strokes };
+            writeFileSync(resolve(air, `${String(i + 1).padStart(2, '0')}-${t.expected}.json`), JSON.stringify(sample));
+          });
+          res.end(`docs/olcumler/${b.name}.md, samples/air/${b.name}/`);
+        });
+      });
     },
   };
 }

@@ -1,0 +1,202 @@
+[
+  {
+    "expected": "merhaba",
+    "candidates": [
+      "Merhaba",
+      "merhaba",
+      "Merhaba,",
+      "merhaba,",
+      "Merhaba\""
+    ]
+  },
+  {
+    "expected": "şeker",
+    "candidates": [
+      "Teker",
+      "Çeker",
+      "çeker",
+      "•Teker",
+      "şeker"
+    ]
+  },
+  {
+    "expected": "ığdır",
+    "candidates": [
+      "Iğdır",
+      "Iğdır.",
+      "Iğdın",
+      "Iğdır,",
+      "I5dır"
+    ]
+  },
+  {
+    "expected": "çiçek",
+    "candidates": [
+      "Çiçek",
+      "çiçek",
+      "ÇiçEk",
+      "Çiçlk",
+      "Çiçlek"
+    ]
+  },
+  {
+    "expected": "güneş",
+    "candidates": [
+      "güneş",
+      "güneç",
+      "günes",
+      "güne,",
+      "güne}"
+    ]
+  },
+  {
+    "expected": "öğretmen",
+    "candidates": [
+      "Öğretmen",
+      "öğretmen",
+      "Öğretmen,",
+      "öğretmen,",
+      "Öğretmem"
+    ]
+  },
+  {
+    "expected": "kitap",
+    "candidates": [
+      "hitap",
+      "•hitap",
+      "(hitap",
+      "*hitap",
+      "ohitap"
+    ]
+  },
+  {
+    "expected": "kalem",
+    "candidates": [
+      "kalem",
+      "Kalem",
+      "kalem,",
+      "halem",
+      "kalen"
+    ]
+  },
+  {
+    "expected": "defter",
+    "candidates": [
+      "defter",
+      "•defter",
+      "defter.",
+      "defler",
+      "deftere"
+    ]
+  },
+  {
+    "expected": "ağaç",
+    "candidates": [
+      "ağaç",
+      ",ağaç",
+      "ağaç,",
+      "ağaç.",
+      "ağaç0"
+    ]
+  },
+  {
+    "expected": "köprü",
+    "candidates": [
+      "köprü",
+      "köprü!",
+      "köprü.",
+      "köprü,",
+      "köprsü"
+    ]
+  },
+  {
+    "expected": "üzüm",
+    "candidates": [
+      "Üzüm",
+      "Üziim",
+      "Üzim",
+      "Üzeim",
+      "Üziüm"
+    ]
+  },
+  {
+    "expected": "şarkı",
+    "candidates": [
+      "Şarkı",
+      "Şarki",
+      "Şark,",
+      "Şark",
+      "Şakı"
+    ]
+  },
+  {
+    "expected": "yıldız",
+    "candidates": [
+      "yıldız",
+      "Yıldız",
+      "yıldız.",
+      "çıldız",
+      "yıldır"
+    ]
+  },
+  {
+    "expected": "deniz",
+    "candidates": [
+      "deniz",
+      "seniz",
+      "teniz",
+      "deniz.",
+      "denize"
+    ]
+  },
+  {
+    "expected": "bulut",
+    "candidates": [
+      "bulut",
+      "Bulut",
+      "Gulut",
+      "bulut.",
+      "6ulut"
+    ]
+  },
+  {
+    "expected": "çocuk",
+    "candidates": [
+      "çocuk",
+      "çocub",
+      "çoculk",
+      "çocue",
+      "çoculb"
+    ]
+  },
+  {
+    "expected": "gözlük",
+    "candidates": [
+      "gözlük",
+      "gözlük.",
+      "görlük",
+      "gözlülk",
+      "gölük"
+    ]
+  },
+  {
+    "expected": "ışık",
+    "candidates": [
+      "ışık",
+      "ılık",
+      "ışık.",
+      "ışılk",
+      "ıçık"
+    ]
+  },
+  {
+    "expected": "pencere",
+    "candidates": [
+      "pencere",
+      "Pencere",
+      "pencore",
+      "pancore",
+      "Pencore"
+    ]
+  }
+]

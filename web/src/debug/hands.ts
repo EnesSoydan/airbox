@@ -4,6 +4,8 @@
 import { computeFpsStats } from '../capture/fpsStats';
 import { runVideoFile, startCamera } from '../capture/source';
 import { config, type FrameParams, type InkParams, type OneEuroParams, type PinchParams, type RecognizeParams } from '../config';
+import { Measure } from '../recognize/measure';
+import { trLower } from '../recognize/metrics';
 import { Recognition, type RecognizeAction } from '../recognize/session';
 import { FrameMachine } from '../gestures/frameMachine';
 import { HandGestures } from '../gestures/hands';
@@ -64,6 +66,7 @@ function runRecognize(actions: RecognizeAction[]) {
       inflight.delete(a.seq);
     } else if (a.type === 'commit') {
       eventLog.unshift(`kesinleşti: "${a.text}"  (adaylar: ${a.candidates.slice(0, 3).join(', ')})`);
+      if (measure && !measure.done) onMeasureCommit(a.boxId, a.candidates, a.strokes);
     } else {
       const ctl = new AbortController();
       inflight.set(a.seq, ctl);
@@ -154,11 +157,12 @@ function onFrame(v: HTMLVideoElement, t: number) {
     charts[m.hand].push(m.last);
     charts[m.hand].draw(pinchParams);
   }
-  renderBoxes($('boxes'), scene, hovers, v.videoWidth, v.videoHeight, config.scene.moveStripPx, config.scene.edgeGrabPx, inkParams.buttonPx, (id) => recog.preview(id));
+  renderBoxes($('boxes'), scene, hovers, v.videoWidth, v.videoHeight, config.scene.moveStripPx, config.scene.edgeGrabPx, inkParams.buttonPx, config.scene.candidatePx, (id) => recog.preview(id));
   times.push(t);
   while (times.length > 120) times.shift();
   const s = computeFpsStats(times, config.fps.windowSec, config.fps.dropFactor);
   $('fps').textContent = s ? s.fps.toFixed(1) : '–';
+  if (s) lastFps = s.fps;
   modelMs.push(tracker.lastMs);
   while (modelMs.length > 30) modelMs.shift();
   const avg = modelMs.reduce((a, b) => a + b, 0) / modelMs.length;
@@ -243,6 +247,59 @@ $('save').addEventListener('click', async () => {
   const base = source === 'camera' ? `camera-${new Date().toISOString().replace(/[:.]/g, '-')}` : source.replace(/\.\w+$/, '');
   const res = await fetch(`/__fixture?name=hands-${base}.json`, { method: 'POST', body: JSON.stringify(rec) });
   status(res.ok ? `yazıldı: ${await res.text()} (${frames.length} kare)` : `yazılamadı: ${res.status}`);
+});
+
+// Faz 5 ölçümü: kelimeler sırayla; her kesinleştirme bir deneme. Kutu yazısı her denemeden sonra temizlenir.
+let measure: Measure | null = null;
+let lastFps = 0;
+function showMeasure() {
+  const m = measure;
+  const word = m?.current ?? (m ? 'bitti' : '–');
+  $('mWord').textContent = word;
+  $('target').textContent = m && !m.done ? `yaz: ${word}` : '';
+  $('mProg').textContent = m ? `${m.trials.length}/${m.words.length}, doğru ${m.summary().top1}` : '';
+  $<HTMLButtonElement>('mSkip').disabled = !m || m.done;
+  $<HTMLButtonElement>('mUndo').disabled = !m || m.trials.length === 0;
+  $<HTMLButtonElement>('mSave').disabled = !m || m.trials.length === 0;
+}
+function onMeasureCommit(boxId: number, candidates: string[], strokes: import('../types').Stroke[]) {
+  const m = measure!;
+  const expected = m.current!;
+  m.commit(candidates, strokes);
+  const ok = trLower(candidates[0] ?? '') === trLower(expected);
+  $('mLast').textContent = `${ok ? '✓' : '✗'} ${expected} → ${candidates.slice(0, 3).join(', ') || '(aday yok)'}`;
+  const box = scene.box(boxId);
+  if (box) Object.assign(box, { text: '', candidates: [], wordStart: 0, chosen: 0 });
+  showMeasure();
+}
+$('mStart').addEventListener('click', () => {
+  measure = new Measure();
+  $('mLast').textContent = '';
+  showMeasure();
+});
+$('mSkip').addEventListener('click', () => {
+  measure?.skip();
+  showMeasure();
+});
+$('mUndo').addEventListener('click', () => {
+  measure?.undo();
+  showMeasure();
+});
+$('mSave').addEventListener('click', async () => {
+  const m = measure!;
+  const date = new Date();
+  const name = `faz5-${date.toISOString().slice(0, 19).replace(/:/g, '-')}`;
+  const notes = [
+    `- Kaynak: ${source}, işlenen FPS ≈ ${lastFps.toFixed(1)}`,
+    `- Kalem: penDownBelow ${inkParams.penDownBelow}, penUpAbove ${inkParams.penUpAbove}, kazanç ${inkParams.gain}`,
+    `- Pinch: startBelow ${pinchParams.startBelow}, endAbove ${pinchParams.endAbove}`,
+    `- Tanıyıcı: Windows Ink (tr-TR)`,
+  ].join('\n');
+  const res = await fetch('/__measure', {
+    method: 'POST',
+    body: JSON.stringify({ name, markdown: m.report(date.toISOString(), notes), trials: m.trials }),
+  });
+  status(res.ok ? `ölçüm yazıldı: ${await res.text()}` : `ölçüm yazılamadı: ${res.status}`);
 });
 
 // Eşik kaydırıcıları. [nesne, anahtar, en az, en çok, adım]

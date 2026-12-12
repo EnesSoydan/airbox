@@ -1,7 +1,7 @@
 // Kutuları DOM'da gösterir. Koordinatlar video pikseli; yüzdeye çevrilip sahneye oturur.
 // Vurgu: gezinen elin altındaki bölge parlar; tutulan bölge daha koyu parlar.
 
-import { buttonRects, type Region } from '../scene/geometry';
+import { buttonRects, candidateRects, type Region } from '../scene/geometry';
 import type { Grab, Scene } from '../scene/scene';
 import type { Point } from '../types';
 
@@ -16,6 +16,7 @@ export function renderBoxes(
   moveStripPx: number,
   edgeGrabPx: number,
   buttonPx: number,
+  candidatePx: number,
   preview: (boxId: number) => string | null,
 ) {
   const marks: Mark[] = [];
@@ -43,6 +44,20 @@ export function renderBoxes(
       strip.className = 'strip';
       strip.style.height = pct(Math.min(moveStripPx, b.rect.h), b.rect.h);
       el.append(strip);
+      const cands = scene.shownCandidates(b);
+      candidateRects(b.rect, edgeGrabPx, moveStripPx, cands.length, candidatePx).forEach((r, i) => {
+        const c = document.createElement('div');
+        c.className = 'cand' + (i === b.chosen ? ' chosen' : '');
+        c.textContent = cands[i];
+        Object.assign(c.style, {
+          left: pct(r.x - b.rect.x, b.rect.w),
+          top: pct(r.y - b.rect.y, b.rect.h),
+          width: pct(r.w, b.rect.w),
+          height: pct(r.h, b.rect.h),
+        });
+        if (marks.some((m) => m.boxId === b.id && m.region.kind === 'candidate' && m.region.index === i)) c.classList.add('near');
+        el.append(c);
+      });
       const pv = preview(b.id);
       if (b.text || pv) {
         const txt = document.createElement('div');

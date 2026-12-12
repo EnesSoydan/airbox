@@ -64,3 +64,42 @@ Kullanıcı önce pinch eşiklerini 0,18 / 0,25 yaptı. Kayıtlarda bunun bedeli
 - Elle kurulmuş durumlar: el erken geri gelirse kesinleşmiyor, önizleme yoksa istek hemen gidiyor, el görünmezse kesinleşiyor, ikinci yazı boşlukla ekleniyor, aday yoksa mürekkep kalıyor, geri alma isteği iptal edip yenisini gönderiyor.
 - Kalem: yarım açık elle sonraki harfe geçmek iki ayrı çizgi yapıyor; kesin sıkılmayan dokunuş çizgi bırakmıyor.
 - Toplam 111 test.
+
+## 5b: aday seçme ve ölçüm
+
+- Aday düğmeleri: kesinleştirmeden sonra kutunun altında ilk üç aday görünür. Düğmeler alt kenar bandının üstünde, eşit genişlikte ve 40 px yüksekliğinde (`config.scene.candidateCount`, `candidatePx`).
+  - Birine pinch yapılınca yalnızca son kesinleşen kelime o adayla değişir (`wordStart`).
+  - Kutuya yeniden yazmaya başlayınca düğmeler kaybolur.
+  - Alçak kutuda düğme yok.
+- Ölçü (`recognize/metrics.ts`):
+  - Türkçe küçük harf (I → ı, İ → i).
+  - Düzeltme sayısı (Levenshtein).
+  - CER (büyük/küçük harf hariç).
+  - Özette ilk aday, harfi harfine, ilk üç ve atlanan sayıları.
+- Ölçüm modu (`recognize/measure.ts`, sayfada "Ölçüm" paneli):
+  - 20 kelime sırayla yazılır; Türkçe harflerin her biri en az iki kelimede geçer.
+  - Her kesinleştirme bir denemedir. Panelde "Atla" ve "Son denemeyi sil" var.
+  - "Kaydet" ile özet `docs/olcumler/faz5-<zaman>.md` ve `.json` olarak yazılır.
+  - Çizgiler `samples/air/faz5-<zaman>/` altına yazılır (git'e girmez, Faz 6 verisi). Bu dosyalar `ink_test.py` ile yeniden tanıtılabilir.
+- Testler (`tests/measure.test.ts`): ölçüler, oturum sırası, rapor, aday düğmelerinin yeri ve seçimi, "merhaba" kaydının uçtan uca ölçüme girmesi. Toplam 127 test.
+
+## İlk ölçüm (2026-12-12, kamera, ≈28 FPS)
+
+Ayrıntı: [olcumler/faz5-2026-12-12T01-21-11.md](olcumler/faz5-2026-12-12T01-21-11.md)
+
+- İlk aday doğru (büyük/küçük harf hariç): **18/20**. Bitti koşulu (en az 15/20) sağlandı.
+- Harfi harfine aynı: 12/20. Farkların hepsi baş harfin büyük yazılması (Merhaba, Çiçek, Iğdır…).
+- İlk üç adayda: 18/20. Ortalama CER: %2.
+- Yanlışlar:
+  - şeker → "Teker": ş'nin kancası T'nin çizgisine benzemiş.
+  - kitap → "hitap": k ile h karışmış.
+  
+  İkisinde de doğru kelime ilk üç adayda yok.
+- Gözlem: adayların bir kısmı aynı kelimenin noktalamalı tekrarı ("defter.", "•defter"). Bu yüzden ilk üç aday gerçekte daha az seçenek sunuyor.
+- Çizgiler `samples/air/faz5-2026-12-12T01-21-11/` altında (20 dosya, git dışı), Faz 6'da kullanılacak.
+
+## Aday temizliği (ölçümden sonra)
+
+- `recognize/candidates.ts`: adayların başındaki ve sonundaki harf/rakam olmayan karakterler atılır, sıra korunarak tekrarlar çıkarılır. Büyük/küçük harf farkı ayrı aday sayılır. Temizlik her şeyi silerse ham adaylar döner.
+- Tanıma oturumu cevabı önizlemeye almadan önce temizler. Kutunun yazısına, aday düğmelerine ve ölçüme temiz liste gider.
+- Windows Ink en fazla 5 aday veriyor. İlk ölçümün listelerinde temizlikten sonra ilk üç doğruluğu yine 18/20; düğmelerde artık aynı kelimenin noktalı tekrarı görünmüyor (bazı kelimelerde 2 düğme kalıyor).

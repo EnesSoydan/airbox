@@ -8,6 +8,7 @@
 // | Kenar / köşe                      | tek | resize   |
 // | Üst şerit                         | tek | move     |
 // | Üst şeritte geri al / sil düğmesi | tek | undo / clear, sonra idle |
+// | Alttaki aday düğmesi (kesinleştirmeden sonra) | tek | son kelimeyi o adayla değiştir, sonra idle |
 // | İç                                | tek | write: kalem basılı, çizgi |
 // | Aynı kutu: ilk el içte (süresiz) ya da şeritte/kenarda (300 ms), ikinci el içte/şeritte | iki | zoom |
 // | Aynı kutunun iki kenarı           | iki | iki ayrı resize, birbirini ezmez |
@@ -23,8 +24,20 @@ import type { FrameEvent, GestureEvent, Handedness, Point, Stroke } from '../typ
 import { center, hitTest, rectFromPoints, resizeRect, scaleRect, type Rect, type Region, type Sides } from './geometry';
 import { newInk, Pen, scaleInk, toLocal, type Ink } from './ink';
 
-/** text: kesinleşmiş yazı (Faz 5); candidates: son kesinleştirmenin adayları, ilki text'in sonunda. */
-export type Box = { id: number; rect: Rect; ink: Ink; text: string; candidates: string[] };
+/**
+ * text: kesinleşmiş yazı (Faz 5). candidates: son kesinleştirmenin adayları. wordStart: son kesinleşen
+ * kelimenin text içindeki başı; aday seçilince text'in bu noktadan sonrası seçilen adayla değişir.
+ * chosen: seçili adayın sırası.
+ */
+export type Box = {
+  id: number;
+  rect: Rect;
+  ink: Ink;
+  text: string;
+  candidates: string[];
+  wordStart: number;
+  chosen: number;
+};
 
 export const newBox = (id: number, rect: Rect): Box => ({
   id,
@@ -32,6 +45,8 @@ export const newBox = (id: number, rect: Rect): Box => ({
   ink: newInk({ x: rect.x, y: rect.y }),
   text: '',
   candidates: [],
+  wordStart: 0,
+  chosen: 0,
 });
 
 export type Grab =
@@ -101,6 +116,20 @@ export class Scene {
     }
   }
 
+  /** Kutunun altında gösterilen adaylar: kesinleştirmeden sonra, yeniden yazılana kadar. */
+  shownCandidates(b: Box): string[] {
+    if (b.candidates.length < 2 || b.ink.strokes.length > 0 || b.ink.live) return [];
+    return b.candidates.slice(0, this.p.candidateCount);
+  }
+
+  /** Son kesinleşen kelimeyi i. adayla değiştirir. */
+  choose(b: Box, i: number) {
+    const c = b.candidates[i];
+    if (c === undefined) return;
+    b.text = b.text.slice(0, b.wordStart) + c;
+    b.chosen = i;
+  }
+
   box(id: number): Box | undefined {
     return this.boxes.find((b) => b.id === id);
   }
@@ -108,7 +137,8 @@ export class Scene {
   /** En üstteki (en son eklenen) kutudan başlayarak p'ye denk gelen kutu ve bölge. */
   hit(p: Point): { box: Box; region: Region } | null {
     for (let i = this.boxes.length - 1; i >= 0; i--) {
-      const region = hitTest(this.boxes[i].rect, p, this.p.edgeGrabPx, this.p.moveStripPx, this.ink.buttonPx);
+      const b = this.boxes[i];
+      const region = hitTest(b.rect, p, this.p.edgeGrabPx, this.p.moveStripPx, this.ink.buttonPx, this.shownCandidates(b).length, this.p.candidatePx);
       if (region) return { box: this.boxes[i], region };
     }
     return null;
@@ -174,7 +204,10 @@ export class Scene {
     const base = { boxId: hit.box.id, t: e.t, startRect: { ...hit.box.rect } };
     if (hit.region.kind === 'resize') this.grabs[e.hand] = { kind: 'resize', ...base, startAt: e.at, sides: hit.region.sides };
     else if (hit.region.kind === 'move') this.grabs[e.hand] = { kind: 'move', ...base, lastAt: e.at };
-    else if (hit.region.kind === 'button') {
+    else if (hit.region.kind === 'candidate') {
+      this.choose(hit.box, hit.region.index);
+      this.grabs[e.hand] = { kind: 'idle' };
+    } else if (hit.region.kind === 'button') {
       const ink = hit.box.ink;
       if (hit.region.action === 'undo') ink.strokes.pop();
       else ink.strokes = [];

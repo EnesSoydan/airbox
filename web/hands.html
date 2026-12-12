@@ -35,6 +35,14 @@
       .box .text { position: absolute; left: 8px; right: 8px; color: #fff; font: 600 28px system-ui;
         text-shadow: 0 1px 3px #000; white-space: nowrap; overflow: hidden; pointer-events: none; }
       .box .text .preview { opacity: 0.45; }
+      .box .cand { position: absolute; box-sizing: border-box; display: flex; align-items: center; justify-content: center;
+        border: 2px solid rgba(255,255,255,0.7); border-radius: 6px; color: #fff; font: 600 18px system-ui;
+        background: rgba(0,0,0,0.35); overflow: hidden; white-space: nowrap; }
+      .box .cand.chosen { border-color: #69f0ae; }
+      .box .cand.near { background: rgba(255,214,0,0.6); }
+      .mword { font-size: 28px; }
+      #target { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); color: #fff; font: 700 36px system-ui;
+        text-shadow: 0 2px 4px #000; pointer-events: none; }
       .stage canvas { position: absolute; inset: 0; background: transparent; border: 0; pointer-events: none; }
     </style>
   </head>
@@ -60,11 +68,21 @@
     </div>
     <div class="layout">
       <div class="stage">
+        <div id="target"></div>
         <video id="video" playsinline muted></video>
         <div id="boxes"></div>
         <canvas id="overlay"></canvas>
       </div>
       <div class="side">
+        <h3>Ölçüm (Faz 5)</h3>
+        <div class="row">
+          <button id="mStart">Ölçümü başlat</button>
+          <button id="mSkip" disabled>Atla</button>
+          <button id="mUndo" disabled>Son denemeyi sil</button>
+          <button id="mSave" disabled>Kaydet</button>
+        </div>
+        <div class="row"><span>Yaz: <b id="mWord" class="mword">–</b></span> <span id="mProg"></span></div>
+        <div id="mLast"></div>
         <canvas id="chartLeft" class="chart" width="460" height="150"></canvas>
         <canvas id="chartRight" class="chart" width="460" height="150"></canvas>
         <div class="legend"><span style="color:#1e88e5">━ pinch oranı</span> <span style="color:#f57c00">━ parmak açıklığı</span> <span style="color:#2e7d32">▮ tutuyor</span></div>
