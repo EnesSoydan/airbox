@@ -1,0 +1,7 @@
+# Faz 6 eğitim ortamı (ml/.venv). PyTorch CUDA sürümüyle kurulur:
+#   uv venv ml/.venv --python 3.12
+#   uv pip install --python ml/.venv/Scripts/python.exe torch --index-url https://download.pytorch.org/whl/cu128
+#   uv pip install --python ml/.venv/Scripts/python.exe -r ml/requirements.txt
+numpy
+matplotlib
+pytest

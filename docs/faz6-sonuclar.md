@@ -25,3 +25,26 @@ Günde 15–20 dakika, en az 4 farklı gün. Her gün bir harf turu (87 örnek) 
 
 - Harf turu: 87 istemden 86 örnek kaydedildi ("ı" bir kez atlandı).
 - Windows Ink tek harfte zayıf: doğru harf 86 örneğin 29'unda (%34) ilk üç adayda, 2 örnekte hiç aday yok. Kelimede 18/20 alması sözlük ve bağlam sayesinde; tek harfte bu bağlam yok. 6b'deki harf sınıflandırıcının ayrı bir günün verisinde geçmesi gereken taban bu.
+
+## 6b: harf sınıflandırıcı ve sentetik kelime
+
+- Ortam: `ml/.venv` (Python 3.12, PyTorch 2.11 + CUDA 12.8, RTX 4060). Kurulum adımları `ml/requirements.txt` içinde.
+- Bütün ayarlar `ml/airink/config.py` dosyasında.
+- `ml/airink/` modülleri:
+  - `data`: örnekleri okur. Faz 5 klasörlerinde gün, klasör adından alınır.
+  - `features`: yükseklik 1'e ölçekler, yay uzunluğuna göre 0,04 aralıkla yeniden örnekler. Nokta başına dx, dy, kalem kalktı ve log hız.
+  - `augment`: ölçek (x ve y ayrı), eğim, döndürme, titreme, yazma hızı.
+  - `synth`: harf örneklerinden sentetik kelime. Her harf, türüne göre bir kutuya oturur: küçük, uzun, alta sarkan, noktalı.
+  - `model`: iki yönlü GRU kodlayıcı ve harf başlığı.
+- **Sentetik kelime önizlemesi** (`ml/preview_synth.py` → `ml/runs/synth.png`): harf boyları, taban çizgisi ve ğ, ş, ü işaretleri gerçek yazıya benziyor. Toplanan veride iki kusurlu örnek göze çarptı: bir "p"de fazladan çizgi, gerçek "elma"da kaçak çizgi. İleride örnek ayıklama gerekebilir.
+- **Hız:** `pack_padded_sequence` bu boyutta adım başına yaklaşık 10 kat yavaştı (ilk eğitim 587 sn). Ters yön artık sekans kendi uzunluğu içinde çevrilerek hesaplanıyor; dolgunun sonucu değiştirmediği testle doğrulandı. Eğitim 189 sn'ye indi.
+- **İlk sonuç** ([olcumler/faz6b-harf-2026-12-12T22-02-04.md](olcumler/faz6b-harf-2026-12-12T22-02-04.md)): tek günün verisi, tur dışarıda bırakma ile (her harfin bir yazılışı test, ikisi eğitim).
+
+  | | İlk tahmin | İlk üç |
+  |---|---|---|
+  | Kendi model | 61/86 (%71) | 77/86 (%90) |
+  | Windows Ink | 22/86 (%26) | 29/86 (%34) |
+
+  Aynı günün verisi olduğu için bu sonuç iyimser. Gerçek ölçüm ikinci günün harfleriyle yapılacak; betik iki gün görünce kendiliğinden "son gün test" bölmesine geçiyor.
+  En çok karışanlar: d→k (3), ş→s (2).
+- **Testler:** `ml/tests/test_airink.py`, 12 test: okuma, normalize, yeniden örnekleme, özellikler, bozma, sentetik kelime, dolgu.

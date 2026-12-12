@@ -7,3 +7,6 @@ __pycache__/
 # İndirilen model ve kopyalanan MediaPipe wasm dosyaları
 web/public/models/
 web/public/mediapipe/
+
+# Faz 6: eğitilmiş modeller ve önizleme resimleri
+ml/runs/
